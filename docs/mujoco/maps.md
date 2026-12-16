@@ -27,7 +27,7 @@ python3 -m pip install --target .cache/converter -r tools/map_converter/requirem
 PYTHONPATH=.cache/converter python3 tools/map_converter/convert.py all --check
 ```
 
-`--check` 重新生成并逐字节对比包内资源，不改写模型。RMUC 首次处理需要展开约 624 MiB 的 STEP，后续复用 `.cache/rmuc-a5ad3ede.npz`。修改 `step_mesh.py` 的三角化参数或升级 OCP 后，加 `--refresh` 强制重新解析。要更新模型，去掉 `--check`，例如：
+`--check` 重新生成并逐字节对比包内资源，不改写模型。RMUC 首次处理需要展开约 624 MiB 的 STEP，后续复用带面颜色的 `.cache/rmuc-a5ad3ede-xde.npz`。旧版几何缓存缺少颜色，首次升级会重新解析。修改 `step_mesh.py` 的三角化参数或升级 OCP 后，加 `--refresh` 强制重新解析。要更新模型，去掉 `--check`，例如：
 
 ```bash
 PYTHONPATH=.cache/converter python3 tools/map_converter/convert.py RMUC2027 --refresh
@@ -46,7 +46,7 @@ ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 map_scan:=true
 
 ![RMUC 场地、中央高地与两侧起伏路](rmuc-finish.png)
 
-`surface.png` 和网格中的 UV 来自[场地外观生成器](../../tools/map_converter/field_finish.py)，标线仅作视图参照。重新生成 RMUC 贴图需 `LiberationSans-BoldItalic.ttf`。`venue.xml` 引用 5 个独立的第 1 组布景网格，校验资源时计入哈希，场地包围盒和雷达三角形计数仅统计第 2 组。详见[同机位对照](appearance.md)与[几何验收](geometry-audit.md)。
+`surface.png` 和网格中的 UV 来自[场地外观生成器](../../tools/map_converter/field_finish.py)，标线仅作视图参照。重新生成 RMUC 贴图需 `LiberationSans-BoldItalic.ttf` 和 Open3D。转换时自动[烘焙静态光照](../../tools/map_converter/static_light.py)，运行时由 MuJoCo 直接加载贴图。`venue.xml` 引用 5 个独立的第 1 组布景网格，校验资源时计入哈希，场地包围盒和雷达三角形计数仅统计第 2 组。详见[同机位对照](appearance.md)与[几何验收](geometry-audit.md)。
 
 ### RMUC 几何简化的适用范围
 

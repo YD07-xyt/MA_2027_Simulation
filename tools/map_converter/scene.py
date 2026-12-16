@@ -39,7 +39,7 @@ def visual_files(world_name, meshes, textures=None):
         filename = f'{name}.msh'
         uv = None
         if textures and name in textured:
-            uv = textured[name](vertices)
+            uv = textured[name]
         files[filename] = mesh_bytes(vertices, normals, faces, uv)
         ET.SubElement(assets, 'mesh', name=name, file=f'maps/{world_name.lower()}/{filename}',
                       inertia='shell')
@@ -47,6 +47,9 @@ def visual_files(world_name, meshes, textures=None):
                                  specular='0.05', shininess='0.15')
         if uv is not None:
             material.set('texture', 'surface')
+            if name in ('rmuc_edge', 'rmuc_west', 'rmuc_east'):
+                material.set('specular', '0.32')
+                material.set('shininess', '0.38')
         ET.SubElement(world, 'geom', name=name, type='mesh', mesh=name, material=name,
                       group='2', contype='0', conaffinity='0', mass='0')
     ET.indent(root)

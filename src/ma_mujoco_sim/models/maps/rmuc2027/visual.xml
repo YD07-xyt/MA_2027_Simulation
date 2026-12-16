@@ -5,15 +5,15 @@
     <mesh name="rmuc_base" file="maps/rmuc2027/rmuc_base.msh" inertia="shell" />
     <material name="rmuc_base" rgba="0.96 0.96 1 1" specular="0.05" shininess="0.15" texture="surface" />
     <mesh name="rmuc_edge" file="maps/rmuc2027/rmuc_edge.msh" inertia="shell" />
-    <material name="rmuc_edge" rgba="0.21 0.22 0.24 1" specular="0.05" shininess="0.15" />
+    <material name="rmuc_edge" rgba="1 1 1 1" specular="0.32" shininess="0.38" texture="surface" />
     <mesh name="rmuc_road" file="maps/rmuc2027/rmuc_road.msh" inertia="shell" />
     <material name="rmuc_road" rgba="0.94 0.94 0.95 1" specular="0.05" shininess="0.15" texture="surface" />
     <mesh name="rmuc_deck" file="maps/rmuc2027/rmuc_deck.msh" inertia="shell" />
     <material name="rmuc_deck" rgba="1 1 1 1" specular="0.05" shininess="0.15" texture="surface" />
     <mesh name="rmuc_west" file="maps/rmuc2027/rmuc_west.msh" inertia="shell" />
-    <material name="rmuc_west" rgba="0.93 0.92 0.92 1" specular="0.05" shininess="0.15" texture="surface" />
+    <material name="rmuc_west" rgba="1 1 1 1" specular="0.32" shininess="0.38" texture="surface" />
     <mesh name="rmuc_east" file="maps/rmuc2027/rmuc_east.msh" inertia="shell" />
-    <material name="rmuc_east" rgba="0.92 0.92 0.93 1" specular="0.05" shininess="0.15" texture="surface" />
+    <material name="rmuc_east" rgba="1 1 1 1" specular="0.32" shininess="0.38" texture="surface" />
   </asset>
   <worldbody>
     <geom name="rmuc_base" type="mesh" mesh="rmuc_base" material="rmuc_base" group="2" contype="0" conaffinity="0" mass="0" />

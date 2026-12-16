@@ -7,7 +7,8 @@ import numpy as np
 import shapely
 
 from scene import ROOT, values, visual_files
-from field_finish import atlas
+from field_finish import W, H, atlas, finish_uv
+from static_light import StaticLight
 from venue import venue
 from step_mesh import tessellate
 
@@ -19,14 +20,14 @@ RIDGE = 8.00156558
 SLOPE = np.tan(np.deg2rad(1.5))
 
 
-def assembly(refresh):
+def assembly(refresh, *, with_colors=False):
     digest = hashlib.sha256()
     with SOURCE.open('rb') as stream:
         for block in iter(lambda: stream.read(2**20), b''):
             digest.update(block)
     if digest.hexdigest() != SHA256:
         raise ValueError('RMUC STEP changed: re-audit the assembly frame and terrain')
-    cache = ROOT / '.cache' / f'rmuc-{SHA256[:8]}.npz'
+    cache = ROOT / '.cache' / f'rmuc-{SHA256[:8]}-xde.npz'
     if refresh or not cache.exists():
         cache.parent.mkdir(exist_ok=True)
         mesh = tessellate(SOURCE)
@@ -37,12 +38,17 @@ def assembly(refresh):
         v = data['vertices'] + OFFSET
         f, starts = data['triangles'], data['starts']
         missing = int(data['missing'])
+        colors = data['colors']
     if missing > 4 or len(starts) != 214790 or not np.isfinite(v).all():
         raise ValueError('Unexpected assembly coverage for RMUC V1.0.0')
+    if with_colors:
+        if colors.shape != (len(starts), 3) or not np.isfinite(colors).all():
+            raise ValueError('Invalid XDE colour table')
+        return v, f, starts, missing, colors
     return v, f, starts, missing
 
 
-def surface_meshes(v, f, stats):
+def surface_meshes(v, f, starts, colors, stats):
     # Weld in map space before grouping, so material boundaries share coordinates.
     keys = np.round(v / 0.006).astype(np.int64)
     packed = (keys[:, 0] * 4096 + keys[:, 1]) * 4096 + keys[:, 2]
@@ -50,7 +56,8 @@ def surface_meshes(v, f, stats):
     points = v[first].astype(np.float32)
     stats['max_vertex_shift_m'] = round(float(np.linalg.norm(points[remap] - v, axis=1).max()), 7)
     ids = remap[f].astype(np.int32)
-    ids = ids[(ids[:, 0] != ids[:, 1]) & (ids[:, 0] != ids[:, 2]) & (ids[:, 1] != ids[:, 2])]
+    retained = np.flatnonzero((ids[:, 0] != ids[:, 1]) & (ids[:, 0] != ids[:, 2]) & (ids[:, 1] != ids[:, 2]))
+    ids = ids[retained]
     a, b, c = points[ids].astype(float).transpose(1, 0, 2)
     cross = np.cross(b-a, c-a)
     length = np.linalg.norm(cross, axis=1)
@@ -60,21 +67,49 @@ def surface_meshes(v, f, stats):
     centers = (a+b+c)[keep] / 3
     x, y, z = centers.T
     relative = z - SLOPE * np.minimum(y, 2*RIDGE-y)
-    # This STEP export has no reliable per-instance team palette. Use terrain bands.
-    palette = {'base': (.96, .96, 1), 'edge': (.21, .22, .24),
-               'road': (.94, .94, .95), 'deck': (1, 1, 1),
-               'west': (.93, .92, .92), 'east': (.92, .92, .93)}
+    palette = {'base': (.96, .96, 1), 'edge': (1, 1, 1), 'road': (.94, .94, .95),
+               'deck': (1, 1, 1), 'west': (1, 1, 1), 'east': (1, 1, 1)}
     style = np.select([relative < 0.015, abs(unit[:, 2]) < 0.5, relative < 0.28,
                        relative < 0.38, x < 14], [0, 1, 2, 3, 4], default=5)
+    # Carry source face identity through both triangle filters. Use CAD paint for
+    # fittings, and the official floor graphics for upward-facing terrain only.
+    face = np.searchsorted(starts, retained[keep], side='right') - 1
+    paint = np.rint(colors[face]*255).astype(np.int16)
+    unpainted = paint[:, 0] < 0
+    paint[unpainted] = [83, 90, 98]
+    paint[unpainted & (relative < .42)] = [133, 133, 136]
+    paint = np.clip(paint, 23, 255)
+    swatches, rows = np.unique(paint, axis=0, return_inverse=True)
+    corner = ((x <= 3.12) & (y >= 10.9)) | ((x >= 24.88) & (y <= 5.1))
+    terrain = (unit[:, 2] >= .5) & ((z < .62) | (corner & (z < 1.05)))
+    rows[terrain] = np.where(relative[terrain] < .015, -2, -1)
+    stats['styled_cad_faces'] = int(np.count_nonzero(colors[:, 0] >= 0))
+    stats['fixture_colors'] = len(swatches)
+    reflectance = (paint.mean(axis=1) / 255)**2.2
+    reflectance[rows == -2] = .05
+    reflectance[rows == -1] = .32
+    light = StaticLight(points, ids, unit, reflectance)
+    span = (28, 2*RIDGE)
+    shadows = [light.pavement(points, ids[rows == sheet], (W, H), span) for sheet in (-2, -1)]
+    meshes, uvs = [], {}
     for i, (label, rgb) in enumerate(palette.items()):
         mask = style == i
         # Split vertices at sharp edges but share them within coplanar patches.
         normal = unit[mask]
         nx, ny, nz = np.rint(normal * 64).astype(np.int64).T
         code = (nx*256 + ny)*256 + nz
-        key = ids[mask].astype(np.int64) * (1 << 24) + code[:, None]
+        # A seam at each finish boundary prevents interpolating across atlas rows.
+        key = ids[mask].astype(np.int64) * (1 << 32) + (code*256 + rows[mask])[:, None]
         _, first, packed = np.unique(key.ravel(), return_index=True, return_inverse=True)
-        yield f'rmuc_{label}', rgb, points[ids[mask].ravel()[first]], normal[first//3], packed.reshape(-1, 3)
+        positions = points[ids[mask].ravel()[first]]
+        normals = normal[first//3]
+        finish = rows[mask][first//3]
+        fixtures = finish >= 0
+        visibility = light.equipment(positions[fixtures], normals[fixtures])
+        name = f'rmuc_{label}'
+        uvs[name] = finish_uv(positions, finish, visibility, len(swatches), span)
+        meshes.append((name, rgb, positions, normals, packed.reshape(-1, 3)))
+    return visual_files('RMUC2027', meshes, (atlas(shadows, swatches), uvs))
 
 
 def convex_parts(poly):
@@ -163,26 +198,10 @@ def collision(v, f, starts):
 
 
 def generate(refresh=False):
-    v, f, starts, missing = assembly(refresh)
+    v, f, starts, missing, colors = assembly(refresh, with_colors=True)
     stats = dict(cad_faces=len(starts), unmeshed_faces=missing, raw_triangles=len(f),
                  translation_m=OFFSET.tolist(), grid_m=0.006)
-    def floor_uv(points):
-        return np.c_[points[:, 0] / 28, .5 - points[:, 1] / (4*RIDGE)]
-
-    def raised_uv(points):
-        return floor_uv(points) + [0, .5]
-
-    def upper_uv(points):
-        # Raised decks and tunnel caps share the upper sheet. Sample the
-        # unpainted lower sheet for dark fittings above those surfaces.
-        x, y, z = points.T
-        corner = ((x <= 3.12) & (y >= 10.9)) | ((x >= 24.88) & (y <= 5.1))
-        platform = (z < .62) | (corner & (z < 1.05))
-        return np.where(platform[:, None], raised_uv(points), [.25, .255])
-
-    surfaces = {'rmuc_base': floor_uv, 'rmuc_road': raised_uv, 'rmuc_deck': raised_uv,
-                'rmuc_west': upper_uv, 'rmuc_east': upper_uv}
-    files = visual_files('RMUC2027', surface_meshes(v, f, stats), (atlas(), surfaces))
+    files = surface_meshes(v, f, starts, colors, stats)
     files.update(venue(RIDGE, SLOPE))
     files['collision.xml'] = collision(v, f, starts)
     return files, stats

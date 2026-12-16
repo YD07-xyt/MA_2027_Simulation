@@ -1,6 +1,16 @@
 # RMUC 2027 赛场外观与同机位对照
 
-![MuJoCo 同机位对照，左为原版，右为规则图配色与围挡](rmuc-compare.jpg)
+![MuJoCo 中央结构同机位对照，左为原版，右为面配色与静态光照烘焙后](rmuc-light-compare.jpg)
+
+## 中央结构材质与静态光照
+
+上一版把所有高处设备的 UV 指向同一个深色地胶像素，立面也共用一档灰色。靠近中央高地时，支柱、底座和标识的轮廓难以分辨。现在 [STEP 解析器](../../tools/map_converter/step_mesh.py)通过 OpenCASCADE XDE 读取装配实例的直接面颜色。214,790 个有效 CAD 面中，117,840 个带有直接表面色。其余面按高度使用灰色护面或深色框架的估计值。颜色取自设计文件，表面反射率仍是估算值。
+
+![中央结构正面，红色轮廓、灰色支架和底座字样来自 CAD 面配色](rmuc-platform.jpg)
+
+[烘焙器](../../tools/map_converter/static_light.py)在减面后的静态网格上用 Open3D 追踪半球射线。地面和上层 PVC 各有一张 896 × 512 的采样网格，每个有效位置取 48 条射线，遮蔽半径 1.15 m。设备和立面按顶点法线取 16 条射线，半径 0.26 m。命中表面的朝向和估计反射率用于近似一次漫反射补光。这样可以表现墙脚、接缝和支架内侧的明暗变化。主光和机器人投影由 MuJoCo 实时计算。
+
+4096 × 4096 贴图的左侧保留两层地胶，右侧 512 像素存放设备色阶。每个面按材质选择一行，顶点按烘焙亮度在行内取色。材质边界拆分 UV 顶点，避免相邻三角形之间串色。六个网格按索引展开后的三角形坐标与上版逐字节相同，原有[几何验收统计](rmuc-audit.json)一致。
 
 ## 场地尺寸、材质和视觉参考
 
@@ -12,7 +22,7 @@
 
 ![近场视角：地胶、坡面和黑色钢网围挡](rmuc-trackside.jpg)
 
-## 复现四个固定机位
+## 复现六个固定机位
 
 准备好 [SDK](../../README.md) 后，在支持 EGL 的 Linux 环境从仓库根目录执行：
 
@@ -21,7 +31,7 @@ python3 -m pip install --target .cache/render --no-deps PyOpenGL==3.1.7 glfw==2.
 PYTHONPATH=.cache/sdk:.cache/render python3 tools/render_field.py
 ```
 
-输出位于 `build/field_views/`：`overview.jpg`、`oblique.jpg`、`overhead.jpg`、`trackside.jpg`。可用 `--out` 指定另一个目录。使用相同机位检查文字方向、对称标线和近景接缝。此次比较的原始六个 CAD 网格顶点、法向和三角形索引逐字节一致，全场[验收统计](rmuc-audit.json)一致。
+输出位于 `build/field_views/`：`overview.jpg`、`oblique.jpg`、`overhead.jpg`、`trackside.jpg`、`center.jpg`、`platform.jpg`。可用 `--out` 指定另一个目录。使用相同机位检查文字方向、对称标线和近景接缝。此前的[场馆围挡改造对照](rmuc-compare.jpg)保留供参考。
 
 ## 开源参考与应用
 
@@ -43,6 +53,6 @@ PYTHONPATH=.cache/sdk:.cache/render python3 tools/render_field.py
 
 机械组先按[交付清单](mechanical-handoff.md)重导有实体和材质分组的底盘。视觉资产宜在 Blender 中保留 `chassis` 和四个轮组节点，按实车照片校正材质、贴纸和外壳，输出带 UV、基础色、粗糙度、金属度和法线贴图的 GLB。相同相机角度、焦距和光源下对照实拍，比单纯增加多边形更容易发现轮距、安装角度和表面质感问题。
 
-当前 MuJoCo 原生窗口使用颜色纹理和基础高光。可在 Blender 离线烘焙静态遮蔽和材料细节，再把纹理和 UV 网格交给 MuJoCo 加载。
+当前 MuJoCo 原生窗口使用烘焙后的颜色纹理和实时高光。后续可根据现场同机位照片标定颜色、反射率和环境补光强度。
 
 参考仓库 [RM-Arena/Arena-1](https://github.com/RM-Arena/Arena-1) 采用非商业学习许可。此处记录设计思路，项目贴图由自己的生成器产生，未引入其 GLB、代码或贴图。

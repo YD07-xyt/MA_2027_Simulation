@@ -3,12 +3,24 @@
 from io import BytesIO
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 
 W, H = 3584, 2048
 WHITE = (245, 244, 238)
 RED, BLUE = (231, 64, 60), (38, 81, 223)
+ATLAS_WIDTH = 4096
+
+# The last 512 pixels are ramps for non-planar surfaces. Each row represents
+# one CAD colour, with U controlling ambient visibility at that vertex.
+def finish_uv(points, rows, visibility, count, span):
+    uv = np.empty((len(points), 2))
+    sheet = rows < 0  # -2 for ground, -1 for raised PVC
+    uv[sheet, 0] = points[sheet, 0] / span[0] * (W/ATLAS_WIDTH)
+    uv[sheet, 1] = .5*(rows[sheet]+3 - points[sheet, 1]/span[1])
+    uv[~sheet, 0] = (W + 16 + 479*visibility) / ATLAS_WIDTH
+    uv[~sheet, 1] = (rows[~sheet]+.5)/count
+    return uv
 
 
 def pvc(raised):
@@ -116,12 +128,16 @@ def markings(image, raised):
         service(430, 398)
 
 
-def atlas():
-    image = Image.new('RGB', (W, H*2))
+def atlas(shadows, colors):
+    image = Image.new('RGB', (ATLAS_WIDTH, H*2))
     for raised in (False, True):
         sheet = pvc(raised)
         markings(sheet, raised)
-        image.paste(sheet, (0, H if raised else 0))
+        shaded = ImageChops.multiply(sheet, shadows[raised].convert('RGB'))
+        image.paste(shaded, (0, H if raised else 0))
+    brightness = .52 + .48*np.clip((np.arange(ATLAS_WIDTH-W)-16)/479, 0, 1)
+    strip = np.rint(colors[:, None, :]*brightness[None, :, None]).astype('uint8')
+    image.paste(Image.fromarray(strip).resize((ATLAS_WIDTH-W, 2*H), Image.Resampling.NEAREST), (W, 0))
     stream = BytesIO()
     image.save(stream, 'PNG')
     return stream.getvalue()
