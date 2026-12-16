@@ -1,0 +1,19 @@
+{
+  "assembly_sha256": "e559cf1f7d9c907a4aeb33a050f26a5d8bc1477a10dca960ba6ec41fd0aef213",
+  "palette": {
+    "alloy":     {"rgb": "#c0c7cd", "specular": 0.68, "shininess": 0.38, "emission": 0.12},
+    "steel":     {"rgb": "#98a3b1", "specular": 0.84, "shininess": 0.58, "emission": 0.12},
+    "ceramic":   {"rgb": "#e2e4dd", "specular": 0.37, "shininess": 0.35, "emission": 0.08},
+    "graphite":  {"rgb": "#525e6b", "specular": 0.39, "shininess": 0.28, "emission": 0.15},
+    "polymer":   {"rgb": "#303541", "specular": 0.16, "shininess": 0.16, "emission": 0.12},
+    "vermilion": {"rgb": "#ec331d", "specular": 0.38, "shininess": 0.42, "emission": 0.1},
+    "panel":     {"rgb": "#ffffff", "specular": 0.24, "shininess": 0.34, "emission": 0.18}
+  },
+  "surfaces": [
+    {"default": "steel", "graphite": [1, 3, 25, 37, 58], "polymer": [2, 26, 53, 54, 55, 56, 87], "alloy": [0, 22, 33], "panel": [71, 72, 89, 90]},
+    {"default": "steel", "graphite": [8, 9, 24, 26, 48, 57], "polymer": [29, 63, 70], "ceramic": [31, 100], "vermilion": [30, 89]},
+    {"default": "alloy", "graphite": [2, 5], "vermilion": [7]},
+    {"default": "steel", "graphite": [0, 3, 5, 12, 32, 37], "polymer": [16, 20, 26, 40, 42, 50], "alloy": [45], "vermilion": [29]},
+    {"default": "alloy", "graphite": [1], "vermilion": [7]}
+  ]
+}

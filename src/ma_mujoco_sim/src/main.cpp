@@ -11,7 +11,9 @@
 #include <rosgraph_msgs/msg/clock.hpp>
 #include <sensor_msgs/msg/imu.hpp>
 #include <sensor_msgs/msg/laser_scan.hpp>
+#include <std_msgs/msg/float64.hpp>
 #include <std_srvs/srv/empty.hpp>
+#include <tf2_ros/transform_broadcaster.hpp>
 
 #include <chrono>
 #include <cmath>
@@ -25,30 +27,36 @@ using Scan = sensor_msgs::msg::LaserScan;
 using Odom = nav_msgs::msg::Odometry;
 using Path = nav_msgs::msg::Path;
 using Empty = std_srvs::srv::Empty;
+using Scalar = std_msgs::msg::Float64;
 
 class Bridge {
  public:
-  Bridge(rclcpp::Node & node, Simulation & sim, const std::string & share) : sim_(sim) {
+  Bridge(rclcpp::Node & node, Simulation & sim, const std::string & share) : sim_(sim), tf_(node) {
+    lidar_site_ = mj_name2id(sim.model(), mjOBJ_SITE, "livox_frame");
+    imu_site_ = mj_name2id(sim.model(), mjOBJ_SITE, "imu_frame");
+    if (lidar_site_ < 0 || imu_site_ < 0) throw std::runtime_error("Missing sensor sites");
     const bool scan = node.declare_parameter("map_scan", false);
     const bool mid = node.declare_parameter("mid360", false);
     if (scan || mid) scene_ = std::make_unique<LidarScene>(sim.model(), sim.data());
     if (mid) {
-      lidar_site_ = mj_name2id(sim.model(), mjOBJ_SITE, "livox_frame");
-      if (lidar_site_ < 0) throw std::runtime_error("Missing livox_frame");
-      mid360_ = std::make_unique<Mid360>(*scene_, share + "/patterns/mid360.bin");
+      mid360_ = std::make_unique<Mid360>(*scene_, share + "/patterns/mid360.bin", sim.model(), sim.data());
       mid360_->reset(lidarPose());
       livox_ = node.create_publisher<Mid360::Cloud>("/livox/lidar", 5);
       points_ = node.create_publisher<sensor_msgs::msg::PointCloud2>("/livox/points", rclcpp::SensorDataQoS());
     }
     if (scan) {
-      site_ = mj_name2id(sim.model(), mjOBJ_SITE, "imu_frame");
-      if (site_ < 0) throw std::runtime_error("Missing imu_frame scan origin");
       scan_ = node.create_publisher<Scan>("/sim/map_scan", rclcpp::SensorDataQoS());
     }
     clock_ = node.create_publisher<Clock>("/clock", 1);
     imu_ = node.create_publisher<Imu>("/livox/imu", rclcpp::SensorDataQoS());
     odom_ = node.create_publisher<Odom>("/sim/ground_truth/odom", 5);
     path_ = node.create_publisher<Path>("/sim/ground_truth/path", 1);
+    if (sim.hasExtension()) {
+      extension_ = node.create_publisher<Scalar>("/sim/extension_m", 1);
+      lift_ = node.create_subscription<Scalar>("/sim/extension_target", 1, [this](const Scalar & msg) {
+        if (!paused_) sim_.setExtension(msg.data);
+      });
+    }
     cmd_ = node.create_subscription<Twist>("/cmd_vel", 1, [this](const Twist & msg) {
       if (!paused_) sim_.command({msg.linear.x, msg.linear.y, msg.angular.z});
     });
@@ -85,6 +93,7 @@ class Bridge {
       clock_->publish(msg);
     }
     if (tick % 5 == 0) {
+      tf_.sendTransform({sensorTransform(imu_site_, stamp), sensorTransform(lidar_site_, stamp)});
       Imu imu;
       imu.header.stamp = stamp;
       imu.header.frame_id = "imu_frame";
@@ -98,6 +107,11 @@ class Bridge {
       imu_->publish(imu);
     }
     if (tick % 10 != 0) return;
+    if (extension_) {
+      Scalar extension;
+      extension.data = sim_.extension();
+      extension_->publish(extension);
+    }
     Odom odom;
     odom.header.frame_id = "map";
     odom.header.stamp = stamp;
@@ -132,6 +146,25 @@ class Bridge {
   }
 
  private:
+  geometry_msgs::msg::TransformStamped sensorTransform(int site, const rclcpp::Time & stamp) const {
+    const auto * d = sim_.data();
+    double inverse[4], offset[3], local[3], world[4], rotation[4];
+    mju_negQuat(inverse, d->qpos + 3);
+    mju_sub3(offset, d->site_xpos + 3 * site, d->qpos);
+    mju_rotVecQuat(local, offset, inverse);
+    mju_mat2Quat(world, d->site_xmat + 9 * site);
+    mju_mulQuat(rotation, inverse, world);
+    geometry_msgs::msg::TransformStamped msg;
+    msg.header.stamp = stamp;
+    msg.header.frame_id = "base_link";
+    msg.child_frame_id = mj_id2name(sim_.model(), mjOBJ_SITE, site);
+    auto & t = msg.transform;
+    t.translation.x = local[0]; t.translation.y = local[1]; t.translation.z = local[2];
+    t.rotation.w = rotation[0]; t.rotation.x = rotation[1];
+    t.rotation.y = rotation[2]; t.rotation.z = rotation[3];
+    return msg;
+  }
+
   Mid360::Pose lidarPose() const {
     Mid360::Pose pose;
     mju_copy3(pose.position.data(), sim_.data()->site_xpos + 3 * lidar_site_);
@@ -155,14 +188,14 @@ class Bridge {
     for (int i = 0; i < count; ++i) {
       const double angle = msg.angle_min + i * msg.angle_increment;
       const double local[] = {std::cos(angle), std::sin(angle), 0};
-      mju_copy3(rays[i].origin.data(), d->site_xpos + 3 * site_);
-      mju_mulMatVec3(rays[i].direction.data(), d->site_xmat + 9 * site_, local);
+      mju_copy3(rays[i].origin.data(), d->site_xpos + 3 * imu_site_);
+      mju_mulMatVec3(rays[i].direction.data(), d->site_xmat + 9 * imu_site_, local);
     }
     msg.ranges = scene_->ranges(rays, msg.range_max);
     scan_->publish(msg);
   }
 
-  int site_{};
+  int imu_site_{};
   std::unique_ptr<LidarScene> scene_;
   int lidar_site_{};
   std::unique_ptr<Mid360> mid360_;
@@ -170,6 +203,9 @@ class Bridge {
   rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr points_;
   rclcpp::Publisher<Scan>::SharedPtr scan_;
   Simulation & sim_;
+  tf2_ros::TransformBroadcaster tf_;
+  rclcpp::Subscription<Scalar>::SharedPtr lift_;
+  rclcpp::Publisher<Scalar>::SharedPtr extension_;
   bool paused_{};
   Path trajectory_;
   rclcpp::Publisher<Clock>::SharedPtr clock_;
@@ -183,10 +219,23 @@ class Bridge {
 void run(const rclcpp::Node::SharedPtr & node) {
   const auto world = node->declare_parameter<std::string>("world", "RMUL2027");
   const auto headless = node->declare_parameter("headless", false);
-  if (world != "RMUL2027" && world != "RMUC2027" && world != "test_terrain")
+  if (world != "RMUL2027" && world != "RMUC2027" && world != "test_terrain" && world != "clearance_fixture")
     throw std::invalid_argument("Unknown world: " + world);
   const auto share = ament_index_cpp::get_package_share_directory("ma_mujoco_sim");
-  Simulation sim(share + "/models/" + world + ".xml");
+  const bool exclude_ring = node->declare_parameter("exclude_cad_ring", false);
+  auto look = node->declare_parameter<std::string>("appearance", "auto");
+  if (look == "auto") look = exclude_ring ? "cad" : "original";
+  if (look != "original" && look != "cad" && look != "realistic")
+    throw std::invalid_argument("Unknown appearance: " + look);
+  if (look == "original" && exclude_ring)
+    throw std::invalid_argument("appearance:=original conflicts with exclude_cad_ring:=true");
+  if (world == "clearance_fixture" && look != "original")
+    throw std::invalid_argument("The clearance fixture has no MA27 appearance");
+  // In headless mode there is no presentation layer to load.
+  auto appearance = look == "original" ? Appearance::Original : Appearance::Cad;
+  if (look == "realistic" && !headless) appearance = Appearance::Realistic;
+  Simulation sim(share + "/models/" + world + ".xml", appearance);
+  RCLCPP_INFO(node->get_logger(), "appearance: %s", look.c_str());
   std::unique_ptr<Viewer> viewer;
   if (!headless) viewer = std::make_unique<Viewer>(sim.model());
   Bridge bridge(*node, sim, share);

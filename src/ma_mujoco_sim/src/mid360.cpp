@@ -3,9 +3,11 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <stdexcept>
 
-Mid360::Mid360(const LidarScene & scene, const std::string & pattern) : scene_(scene) {
+Mid360::Mid360(const LidarScene & scene, const std::string & pattern, const mjModel * model, const mjData * data)
+    : scene_(scene) {
   std::ifstream file(pattern, std::ios::binary | std::ios::ate);
   if (!file || file.tellg() != 800000 * 4) throw std::runtime_error("Invalid Mid360 pattern: " + pattern);
   std::vector<unsigned char> bytes(file.tellg());
@@ -18,6 +20,45 @@ Mid360::Mid360(const LidarScene & scene, const std::string & pattern) : scene_(s
     const double az = radians(i), zenith = radians(i+2);
     directions_.push_back({std::sin(zenith) * std::cos(az), std::sin(zenith) * std::sin(az),
                            std::cos(zenith)});
+  }
+  // These opaque surfaces and the optical centre share a rigid frame even
+  // during extension. Cache their first intersections in scan-pattern order.
+  const int site = mj_name2id(model, mjOBJ_SITE, "livox_frame");
+  if (site < 0) throw std::runtime_error("Missing Livox site");
+  if (mj_name2id(model, mjOBJ_BODY, "sensor_pod") < 0) {
+    // Raw CAD is rigid in the supplied pose. Trace it once, separately from
+    // the map, then discard this BVH. The mask is invariant to base motion.
+    LidarScene robot(model, data, site);
+    std::vector<LidarScene::Ray> rays;
+    constexpr size_t batch = 10000;
+    self_ranges_.reserve(directions_.size());
+    for (const auto & direction : directions_) {
+      auto & ray = rays.emplace_back();
+      mju_copy3(ray.origin.data(), data->site_xpos + 3 * site);
+      mju_mulMatVec3(ray.direction.data(), data->site_xmat + 9 * site, direction.data());
+      if (rays.size() == batch || self_ranges_.size() + rays.size() == directions_.size()) {
+        const auto hits = robot.ranges(rays, 40);
+        self_ranges_.insert(self_ranges_.end(), hits.begin(), hits.end());
+        rays.clear();
+      }
+    }
+    return;
+  }
+  // The separate synthetic clearance fixture only has primitive shapes.
+  self_ranges_.assign(directions_.size(), std::numeric_limits<float>::infinity());
+  for (const char * name : {"tray", "housing"}) {
+    const int geom = mj_name2id(model, mjOBJ_GEOM, name);
+    if (geom < 0 || model->geom_bodyid[geom] != model->site_bodyid[site])
+      throw std::runtime_error("Expected rigid optical mask on sensor pod");
+    double mat[9];
+    mju_quat2Mat(mat, model->geom_quat + 4 * geom);
+    for (size_t i = 0; i < directions_.size(); ++i) {
+      double dir[3];
+      mju_rotVecQuat(dir, directions_[i].data(), model->site_quat + 4 * site);
+      const double hit = mju_rayGeom(model->geom_pos + 3 * geom, mat, model->geom_size + 3 * geom,
+                                     model->site_pos + 3 * site, dir, model->geom_type[geom]);
+      if (hit >= 0 && hit < self_ranges_[i]) self_ranges_[i] = hit;
+    }
   }
 }
 
@@ -53,7 +94,7 @@ std::optional<Mid360::Cloud> Mid360::step(const Pose & pose) {
   }
   const auto ranges = scene_.ranges(rays, 40);
   for (size_t i = 0; i < kPerTick; ++i) {
-    if (!std::isfinite(ranges[i]) || ranges[i] < .1f) continue;
+    if (!std::isfinite(ranges[i]) || ranges[i] < .1f || ranges[i] >= self_ranges_[first+i]) continue;
     const auto & dir = directions_[first+i];
     auto & p = frame_.points.emplace_back();
     // Raw returns in the instantaneous sensor frame, deliberately not deskewed.

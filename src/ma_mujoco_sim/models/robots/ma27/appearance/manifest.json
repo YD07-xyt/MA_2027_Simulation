@@ -1,0 +1,21 @@
+{
+  "style": "12f3f031ed91282b54789d36ed716e6330b19801e86902250aa567c2dd88e79e",
+  "files": {
+    "no_ring/assembly.xml": "e559cf1f7d9c907a4aeb33a050f26a5d8bc1477a10dca960ba6ec41fd0aef213",
+    "ma27_surface_0.msh": "7a450a1a8750ecc1e0ab9afb4f7b4cc6084d8f30ecf2e28d44f32729512b62d6",
+    "no_ring/ma27_surface_1.msh": "1d99d7d33ed7cd1e20d61b941822ad80a8dcc6263949f4e8f74d534628020cc5",
+    "ma27_surface_2.msh": "3dd56c69897637b0482085ebafbdca94fd66f95cb44f85ea344fe22f02266a57",
+    "ma27_surface_3.msh": "423b67720118847c3b27dcbea14dc5e17b3708071d15b3f1cf004e78638d04ca",
+    "ma27_surface_4.msh": "786651ad76d947625f0b3bf1a873e1b119afd552db3cea987b1607b1ef390f17",
+    "appearance/assembly.xml": "5cec7c0980d0b249aa7b5dfc2f7cb0469ca8a36b3742240c5fe2046f29c63452",
+    "appearance/panel.png": "7613042e85c694c283aad393b4e3425eddbc3c1f01132106a020fd71de0cff91",
+    "appearance/ao.png": "0d7c7dea1088b8e9cb6a5c41c50d4a3e4e23b50e8aa6013cfc1a5749ae6e23b6",
+    "appearance/alloy.msh": "c2b55eb8a493421e888893a68548b2c3366df4ecfaa21c2b45b661c673fd0e2a",
+    "appearance/steel.msh": "8bd54e59d4446e6c9bb7479fdfdb2d9d688f9d21b23abea1760168beff2c9875",
+    "appearance/ceramic.msh": "5d3dda960d31ed1e56277b1cbf79dc1e1c49ffb899e22e34662144a5e18b1b78",
+    "appearance/graphite.msh": "54e1d4e8f779fd13d2925e40d0980c98c60bb79e7d0f7d606ce46b7d4043a11e",
+    "appearance/polymer.msh": "0174008295e204aeb5c3352a1fc462e2a59634fa1c6beb432367168988faec25",
+    "appearance/vermilion.msh": "58fbf8e1e3e0db02a1e6f3b5fd20948afbf36e9dc8776fc8387a833e9bf7ff6b",
+    "appearance/panel.msh": "be47c9b9ab73317e7566993b758e0d8b797a760f53ff25e1c13d7086ede044f9"
+  }
+}

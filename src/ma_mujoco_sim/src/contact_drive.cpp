@@ -14,11 +14,15 @@ void ContactDrive::command(Command target, double time) {
 
 ContactDrive::Vector ContactDrive::force(double time, Command velocity, double rx, double ry,
                                          double supported_mass, const Vector & gravity,
-                                         const Vector & unit_normal) const {
+                                         const Vector & unit_normal, const Vector & com) const {
   const Command target = time < expires_ ? target_ : Command{};
   const double yaw_error = target.yaw - velocity.yaw;
-  Vector accel{12 * (target.x - velocity.x - ry * yaw_error) - gravity[0],
-               12 * (target.y - velocity.y + rx * yaw_error) - gravity[1], -gravity[2]};
+  // The commanded twist is at base_link. Include the centripetal acceleration
+  // of the offset COM as well as the rotation of the reference velocity.
+  const double w2 = velocity.yaw * velocity.yaw;
+  Vector accel{12 * (target.x - velocity.x - ry * yaw_error) - velocity.yaw * target.y - w2 * com[0] - gravity[0],
+               12 * (target.y - velocity.y + rx * yaw_error) + velocity.yaw * target.x - w2 * com[1] - gravity[1],
+               -gravity[2]};
   // Only the contact solver supplies the normal force.
   const double normal = std::inner_product(accel.begin(), accel.end(), unit_normal.begin(), 0.0);
   for (size_t i = 0; i < accel.size(); ++i) accel[i] -= normal * unit_normal[i];

@@ -1,0 +1,49 @@
+<mujocoinclude>
+  <!-- Generic variable-clearance fixture, not a measured linkage. Nominal
+       height = 130 mm (base) + 30 mm (mount) + 80 mm (pod) + extension. -->
+  <body name="sensor_pod" pos="0 0 0.030">
+    <joint name="extension" type="slide" axis="0 0 1" limited="true" range="0 0.080"/>
+    <inertial pos="0 0 0.030" mass="2" diaginertia="0.020 0.030 0.030"/>
+
+    <!-- The sleeve slides into the base. Contacts stay active throughout travel. -->
+    <geom class="clearance" name="sleeve" type="cylinder" size="0.060 0.041" pos="0 0 -0.041"/>
+    <geom class="clearance" name="tray" size="0.180 0.135 0.007" pos="0 0 0.007"/>
+    <geom class="clearance" name="housing" size="0.096 0.135 0.033" pos="-0.084 0 0.047"/>
+    <frame childclass="visual">
+      <geom type="cylinder" size="0.060 0.041" pos="0 0 -0.041" material="graphite"/>
+      <geom type="cylinder" size="0.061 0.004" pos="0 0 -0.009" material="accent"/>
+      <geom type="cylinder" size="0.061 0.003" pos="0 0 -0.069" material="aluminium"/>
+      <geom type="box" size="0.180 0.135 0.005" pos="0 0 0.005" material="graphite"/>
+      <geom type="box" size="0.178 0.133 0.002" pos="0 0 0.012" material="aluminium"/>
+      <geom type="box" size="0.008 0.088 0.001" pos="0.168 0 0.015" material="accent"/>
+      <geom type="box" size="0.096 0.134 0.026" pos="-0.084 0 0.040" material="graphite"/>
+      <geom type="box" size="0.095 0.135 0.003" pos="-0.084 0 0.062" material="accent"/>
+      <geom type="box" size="0.096 0.135 0.006" pos="-0.084 0 0.072" material="enamel"/>
+      <geom type="box" size="0.070 0.105 0.001" pos="-0.084 0 0.079" material="graphite"/>
+      <geom type="box" size="0.004 0.085 0.001" pos="-0.029 0 0.080" material="accent"/>
+      <geom type="box" size="0.002 0.042 0.004" pos="0.011 0 0.041" material="status"/>
+      <replicate count="6" offset="0.019 0 0">
+        <geom type="box" size="0.004 0.135 0.014" pos="-0.136 0 0.037" material="aluminium"/>
+      </replicate>
+      <replicate count="2" offset="0 0.232 0">
+        <replicate count="2" offset="0.159 0 0">
+          <geom type="cylinder" size="0.005 0.001" pos="-0.164 -0.116 0.079" material="graphite"/>
+        </replicate>
+      </replicate>
+    </frame>
+
+    <!-- Provisional mounting frame shared by optics, IMU and contact cover. -->
+    <frame pos="0.115 0 0.055">
+      <geom class="clearance" name="lidar_cover" type="cylinder" size="0.043 0.033" pos="0 0 -0.008"/>
+      <frame childclass="visual">
+        <geom type="cylinder" size="0.043 0.004" pos="0 0 -0.037" material="graphite"/>
+        <geom type="cylinder" size="0.038 0.009" pos="0 0 -0.024" material="enamel"/>
+        <geom type="cylinder" size="0.035 0.002" pos="0 0 -0.013" material="status"/>
+        <geom type="cylinder" size="0.033 0.012" pos="0 0 0.001" material="optics"/>
+        <geom type="ellipsoid" size="0.033 0.033 0.012" pos="0 0 0.013" material="optics"/>
+      </frame>
+      <site name="imu_frame" pos="0 0 -0.023" size="0.001" rgba="0 0 0 0"/>
+      <site name="livox_frame" size="0.001" rgba="0 0 0 0"/>
+    </frame>
+  </body>
+</mujocoinclude>

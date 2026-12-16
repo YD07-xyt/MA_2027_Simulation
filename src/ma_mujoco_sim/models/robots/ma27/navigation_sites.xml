@@ -1,0 +1,5 @@
+<mujocoinclude>
+  <!-- Legacy virtual navigation frames. The source URDF supplies no sensor datums. -->
+  <site name="imu_frame" pos="0 0 0.1" size="0.001" rgba="0 0 0 0"/>
+  <site name="livox_frame" pos="0 0 0.1" size="0.001" rgba="0 0 0 0"/>
+</mujocoinclude>

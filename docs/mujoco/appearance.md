@@ -18,7 +18,7 @@
 
 原 STEP 的底板宽约 16.003 m。把整幅底板铺满比赛标线会让长边标记偏移。现在以 Y=8.00156558 m 为中轴，向两边各取 7.5 m 作为内场，余下各约 0.502 m 为边带。纹理同时保存深色地胶和浅灰高地两张图层，消除地面与上层同 XY 位置的串色。中央台面和隧道盖板也按高程选用灰色地胶，避免随设备一起变黑。
 
-[外围生成器](../../tools/map_converter/venue.py)沿倾斜地面布置钢制围挡，按材质合批为 5 个网格。网格间距、立柱截面、场外暗色背景和灯光是视觉估计。按 `V` 隐藏第 1 组可核对原始 CAD。围挡未计入碰撞和雷达，因此点云可能穿过画面中的围挡。原生窗口与离屏截图使用同一套 MJCF 和材质。
+[外围生成器](../../tools/map_converter/venue.py)沿倾斜地面布置钢制围挡，按用途合批为 6 个网格。网格间距、立柱截面、场外暗色背景和灯光是估计值。按 `V` 只切换第 1 组显示。围挡底板、钢架、网丝和底脚参与静态雷达查询，场外布景与地坪不参与。车辆碰撞采用独立的连续边界。
 
 ![近场视角：地胶、坡面和黑色钢网围挡](rmuc-trackside.jpg)
 
@@ -42,12 +42,30 @@ PYTHONPATH=.cache/sdk:.cache/render python3 tools/render_field.py
 | Arena-1 中的参考位置 | 本项目的选择及原因 |
 |---|---|
 | `frontend/src/fieldSurfaces.ts` | 参考对不同地表区分材质的做法。[独立生成器](../../tools/map_converter/field_finish.py)在米制坐标中绘制地胶、浅色高地、标线和细粒纹理，投影到已有 CAD 面，避免额外几何造成双面重叠或异常雷达回波。标线是示意，不作为导航区域边界。 |
-| `assets/blender/season2027.py`、`assets/README.md` | 参考离线资产分组与活动节点保留。现有 CAD 拆成静态场地、底盘主体和四轮局部坐标。浅色金属、橡胶、光学罩分材质；轮组按轮心程序生成，未模拟轮子转动。 |
-| `frontend/src/RobotPreview.tsx`、`CameraControls.tsx` | 采用顶部主光和两侧补光，4096 阴影贴图，GLFW 请求 4 倍多重采样。`F` 近景跟随方便核对装配，`C` 叠加第 3 组非透明碰撞体。 |
+| `assets/blender/season2027.py`、`assets/README.md` | 参考离线资产分组。MA27 轮组 STL 为空，只有独立净空试验车绘制示意轮组。 |
+| `frontend/src/RobotPreview.tsx`、`CameraControls.tsx` | 采用顶部主光和两侧补光，4096 阴影贴图，GLFW 请求 4 倍多重采样。`F` 近景跟随，`C` 叠加第 3 组场地和第 4 组车辆碰撞体。 |
 | `frontend/src/terrain.ts` | 参考按地形类别描述坡道与起伏路的方法。多层净空仍以 STEP 和双向射线为准；仅用 XY 位置取最高面会丢掉隧道下层。 |
 | `frontend/src/venue.tsx` | 参考独立布景的思路，使用 MuJoCo 几何组控制显示。 |
 
-![当前 MA27 示意滚子与传感器外观](ma27-detail.png)
+![MA27 原始固定装配，使用 URDF 配色](ma27-fixed.jpg)
+
+## MA27 材质预设
+
+[RMUC 同机位对照](ma27-finish-comparison.jpg)左列是 `appearance:=cad`，右列是 `appearance:=realistic`。从上到下依次为俯视、正视、侧视、斜视和跟随。两列都采用 B 版，面板图案和配色是第一版设计稿。
+
+要调整材质，编辑 [finish.json](../../tools/robot_converter/finish.json) 的 `palette`（颜色、高光、光泽度和环境补亮）或 `surfaces`（每个 B 版网格的连通区域编号）。更换 CAD 后需重新核对分组；脚本会检查装配和源网格的 SHA-256。面板图案由 [appearance.py](../../tools/robot_converter/appearance.py) 的 `panel_texture()` 生成。其余表面按顶点烘焙环境遮蔽，每个法线方向采样 32 条半球射线，半径 45 mm，运行时通过灰度纹理插值。
+
+资源已随包提供。仅在调整材质时，从仓库根目录重新生成。离线工具需要 NumPy、SciPy、Open3D 0.19、Pillow 和 DejaVu 字体。多视角渲染还需要 MuJoCo 3.3.7 Python 绑定和 EGL。
+
+```bash
+python3 tools/robot_converter/appearance.py
+python3 tools/robot_converter/appearance.py --check
+PYTHONPATH=.cache/sdk:.cache/render python3 tools/robot_converter/render_finish.py
+```
+
+输出目录为 `src/ma_mujoco_sim/models/robots/ma27/appearance/`。`--check` 根据清单核对材质配置、源文件和生成文件。[渲染脚本](../../tools/robot_converter/render_finish.py)将 10 张单图及拼图 `comparison.jpg` 写入 `build/ma27/finish/`。
+
+验证导航一致性时，在已构建并加载环境的终端分别运行 `build/ma_mujoco_sim/fidelity_probe --exclude-cad-ring` 和 `build/ma_mujoco_sim/fidelity_probe --realistic`。后者加载完整材质模型，包括隐藏的第 5 组感知网格。对照两次输出中的运动、点云、围挡和隧道结果。
 
 ## 更接近实车需要什么
 

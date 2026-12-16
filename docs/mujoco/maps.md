@@ -46,10 +46,10 @@ ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 map_scan:=true
 
 ![RMUC 场地、中央高地与两侧起伏路](rmuc-finish.png)
 
-`surface.png` 和网格中的 UV 来自[场地外观生成器](../../tools/map_converter/field_finish.py)，标线仅作视图参照。重新生成 RMUC 贴图需 `LiberationSans-BoldItalic.ttf` 和 Open3D。转换时自动[烘焙静态光照](../../tools/map_converter/static_light.py)，运行时由 MuJoCo 直接加载贴图。`venue.xml` 引用 5 个独立的第 1 组布景网格，校验资源时计入哈希，场地包围盒和雷达三角形计数仅统计第 2 组。详见[同机位对照](appearance.md)与[几何验收](geometry-audit.md)。
+`surface.png` 和网格中的 UV 来自[场地外观生成器](../../tools/map_converter/field_finish.py)，标线仅作视图参照。重新生成 RMUC 贴图需 `LiberationSans-BoldItalic.ttf` 和 Open3D。转换时自动[烘焙静态光照](../../tools/map_converter/static_light.py)，运行时由 MuJoCo 直接加载贴图。`venue.xml` 引用 6 个第 1 组网格，其中 4 个 `fence_*` 几何体加入 Embree。清单中的场地包围盒和三角形计数仅统计第 2 组。详见[同机位对照](appearance.md)与[几何验收](geometry-audit.md)。
 
 ### RMUC 几何简化的适用范围
 
 - OpenCASCADE 以 1 mm 线性偏差和 0.35 rad 角度参数展开装配，214,790 个面有三角形，另有 4 个面未生成三角形。清单保留该计数；当前未证明整个网格封闭或无漏光。
 - 可见层和雷达层共用 6 mm 网格合并顶点后的表面。原始 5,591,169 个三角形减至 631,115 个。本次最大顶点位移约 10.03 mm；这个值不等于全场表面误差上限。
-- 碰撞层主要保留面积至少 0.025 m² 的低位平面及独立处理的地形。轮廓简化容差 12 mm，忽略小孔、部分细件和高处结构，四边增加防止车辆驶出场地的物理边界。边界只参与碰撞，不额外生成雷达回波。验证新路线时需对照原始 CAD，特别关注窄缝、斜坡接缝及悬空件。
+- 碰撞层主要保留面积至少 0.025 m² 的低位平面及独立处理的地形。轮廓简化容差 12 mm，忽略小孔、部分细件和高处结构。四边 `limit_*` 以 28 × 15 m 内场为界，和可见下挡板内表面对齐。激光按三角形求交，可穿过钢网孔隙。验证新路线时需对照原始 CAD，特别关注窄缝、斜坡接缝及悬空件。

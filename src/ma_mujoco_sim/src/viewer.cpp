@@ -37,7 +37,11 @@ Viewer::Viewer(const mjModel * model) : model_(model) {
       v->camera_.elevation = follow ? -28 : -68;
       if (!follow) mju_copy3(v->camera_.lookat, v->model_->stat.center);
     }
-    if (key == GLFW_KEY_C) v->options_.geomgroup[3] = !v->options_.geomgroup[3];
+    if (key == GLFW_KEY_C) {
+      v->options_.geomgroup[3] = !v->options_.geomgroup[3];
+      v->options_.geomgroup[4] = v->options_.geomgroup[3];
+    }
+    if (key == GLFW_KEY_T) v->toggle_extension_ = true;
     if (key == GLFW_KEY_V) v->options_.geomgroup[1] = !v->options_.geomgroup[1];
   });
   glfwSetScrollCallback(window_, [](GLFWwindow * win, double, double dy) {
@@ -53,8 +57,10 @@ Viewer::~Viewer() {
   glfwTerminate();
 }
 
-bool Viewer::draw(const Simulation & sim, bool paused) {
+bool Viewer::draw(Simulation & sim, bool paused) {
   glfwPollEvents();
+  if (toggle_extension_ && !paused) sim.setExtension(sim.extensionTarget() < .5 ? 1 : 0);
+  toggle_extension_ = false;
   if (glfwWindowShouldClose(window_) || glfwGetKey(window_, GLFW_KEY_ESCAPE)) return false;
   mjrRect viewport{};
   glfwGetFramebufferSize(window_, &viewport.width, &viewport.height);
@@ -72,11 +78,19 @@ bool Viewer::draw(const Simulation & sim, bool paused) {
     mju_copy3(camera_.lookat, sim.data()->xpos + 3 * camera_.trackbodyid);
   mjv_updateScene(sim.model(), sim.data(), &options_, nullptr, &camera_, mjCAT_ALL, &scene_);
   mjr_render(viewport, &scene_, &context_);
-  char status[100];
+  char status[144];
   std::snprintf(status, sizeof(status), "%s   %.2f s     x %.2f   y %.2f   z %.3f m",
-                paused ? "PAUSED" : "RUN", sim.data()->time, sim.data()->qpos[0],
-                sim.data()->qpos[1], sim.data()->qpos[2]);
-  mjr_overlay(mjFONT_NORMAL, mjGRID_TOPLEFT, viewport, status, nullptr, &context_);
+                 paused ? "PAUSED" : "RUN", sim.data()->time, sim.data()->qpos[0],
+                 sim.data()->qpos[1], sim.data()->qpos[2]);
+  char lift[80];
+  if (sim.hasExtension())
+    std::snprintf(lift, sizeof(lift), "Fixture [T] %.1f mm / %.0f%%", 1000 * sim.extension(),
+                  100 * sim.extensionTarget());
+  const bool no_ring = mj_name2id(model_, mjOBJ_MESH, "ma27_no_ring") >= 0;
+  const bool finish = mj_name2id(model_, mjOBJ_MATERIAL, "finish_panel") >= 0;
+  const char * label = finish ? "MA27 B | realistic" : (no_ring ? "MA27 B | CAD" : "MA27 A | original CAD");
+  mjr_overlay(mjFONT_NORMAL, mjGRID_TOPLEFT, viewport, status,
+              sim.hasExtension() ? lift : label, &context_);
   glfwSwapBuffers(window_);
   return true;
 }

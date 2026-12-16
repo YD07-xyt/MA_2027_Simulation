@@ -18,7 +18,7 @@
   "max_vertex_shift_m": 0.0100266,
   "raw_triangles": 5591169,
   "sha256": {
-    "collision.xml": "4a59ee3544fcaaf1774f7c91e1b2a7975a4fe509356abeaf95e4874f9a0012c6",
+    "collision.xml": "f3c5e1914e4393323edc59b6ad15d8d3f0142a69e245d089dfa8998e960bcdcc",
     "rmuc_base.msh": "1970c715842d1558cbf490d34b03911027dd2e79a77f9e9f9a9fcff4b2c482e5",
     "rmuc_deck.msh": "93899a495838246c61f0b780fb641c7ba1ef153600a52269ab44de180f93d538",
     "rmuc_east.msh": "4dc20c03bf6db14124aa5b525cd161f857572a216ba01694cfb000a92b5a9d65",
@@ -26,10 +26,11 @@
     "rmuc_road.msh": "d921eb2b769955f4ee5ac7fc5eed7291795b22fa4efa1c26f2027fd7418605bf",
     "rmuc_west.msh": "35647bb15e9b7a07773bfef41fdbf3fe3983e6d539e9216a802723601467d928",
     "surface.png": "cc9a55c77dd9d689714bef8cdc1db4535e47b30b341796aed6ec1ce699415230",
-    "venue.xml": "f084b4e71fc5c28027911d9422ea6ed6646a1f92a896ca1742e0fc037c8fbd06",
+    "venue.xml": "af5c200a1722d79ff092d97e3f4bddd894e0b4d6e42ce3f22b399a88758e0540",
     "venue_apron.msh": "e882a956419ffff18ef5eaf8a1e1ce2ab0142dd24458a20beb4d19dd9fe9b52f",
-    "venue_black.msh": "e077176bdc0a139347a731c5cf805aa7e6b31a3310817c57aa0280ade3d85c40",
-    "venue_steel.msh": "6e64b6395582040bce07fadba4a5e4022bc264e4e69c6fa5c4bcb068403d92de",
+    "venue_background.msh": "bdc42a3f6a64badc59b14c98a5ecc50a42f540417125e6cefa34f93b515fafcf",
+    "venue_black.msh": "5e12f649a50f56bae9fa5725bb8515d29d3c7e8fc8f58e580eca38a9adac2693",
+    "venue_steel.msh": "70dc6b4e85a7888a76512bb9a7cd495b5b8edd6ccb1d883aa748d2f41d7a72c7",
     "venue_trim.msh": "4a3e139b5367daa6bdfc0ff203788bad59eb7a5ba7c0f6b4e11cd76db01c7c35",
     "venue_wire.msh": "802d78663fb0fbf3e41b93c81fb52e382b8d80ab9059d6eb1a7c05dcdd3c77fa",
     "visual.xml": "14ea61cc83fe4eeb3dd6789dcce20dec87f9291725f8d913a6af4be15337cf01"
@@ -44,6 +45,6 @@
   ],
   "triangles": 631115,
   "unmeshed_faces": 4,
-  "venue_meshes": 5,
+  "venue_meshes": 6,
   "world": "RMUC2027"
 }

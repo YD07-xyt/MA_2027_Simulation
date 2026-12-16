@@ -9,7 +9,7 @@ import shapely
 from scene import ROOT, values, visual_files
 from field_finish import W, H, atlas, finish_uv
 from static_light import StaticLight
-from venue import venue
+from venue import contact_limits, venue
 from step_mesh import tessellate
 
 SOURCE = ROOT / 'map/RMUC2027_V1.0.0.stp'
@@ -138,10 +138,7 @@ def collision(v, f, starts):
     for side, y in enumerate([0, RIDGE*2]):
         prism(f'ground_{side}', np.array([[0, y, 0], [28, y, 0], [28, RIDGE, RIDGE*SLOPE],
                                          [0, RIDGE, RIDGE*SLOPE]]), [0, 0, -0.09])
-    for i, (x, y, sx, sy) in enumerate([(-.04, RIDGE, .04, RIDGE), (28.04, RIDGE, .04, RIDGE),
-                                       (14, -.04, 14, .04), (14, 2*RIDGE+.04, 14, .04)]):
-        ET.SubElement(world, 'geom', name=f'limit_{i}', type='box', group='3',
-                      pos=values([x, y, 0.25]), size=values([sx, sy, 0.25]), material='wall')
+    contact_limits(world, RIDGE, SLOPE)
 
     # Accumulate area-weighted normals per CAD face, not per tessellation triangle.
     a, b, c = v[f].transpose(1, 0, 2)

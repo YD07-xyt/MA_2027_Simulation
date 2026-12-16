@@ -13,7 +13,7 @@ class ContactDrive {
 
   void command(Command target, double time);
   Vector force(double time, Command velocity, double rx, double ry, double supported_mass,
-               const Vector & gravity, const Vector & unit_normal) const;
+               const Vector & gravity, const Vector & unit_normal, const Vector & com = {}) const;
 
  private:
   Command target_;

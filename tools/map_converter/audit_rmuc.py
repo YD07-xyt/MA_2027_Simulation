@@ -33,6 +33,10 @@ def compiled_layer(model, data, group):
     offset = 0
     for i in np.flatnonzero((model.geom_bodyid == 0) & (model.geom_group == group)):
         geom = model.geom(i)
+        # Supplemental boundary proxies have no corresponding surface in STEP.
+        # test/physics.cpp compares them to the physical fence and drives into it.
+        if group == 3 and geom.name.startswith('limit_'):
+            continue
         if geom.type[0] == mj.mjtGeom.mjGEOM_BOX:
             box = o3d.geometry.TriangleMesh.create_box()
             v = (2 * np.asarray(box.vertices) - 1) * geom.size

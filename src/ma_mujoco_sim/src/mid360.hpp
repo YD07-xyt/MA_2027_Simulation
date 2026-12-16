@@ -13,7 +13,7 @@ class Mid360 {
     std::array<double, 4> rotation;  // world from sensor, wxyz
   };
 
-  Mid360(const LidarScene & scene, const std::string & pattern);
+  Mid360(const LidarScene & scene, const std::string & pattern, const mjModel * model, const mjData * data);
   void reset(const Pose & pose);
   // Advance exactly one 1 ms physics interval. A scan spans [t, t+100 ms).
   std::optional<Cloud> step(const Pose & pose);
@@ -23,6 +23,7 @@ class Mid360 {
   static constexpr size_t kPerTick = 200, kFrame = 20000;
   const LidarScene & scene_;
   std::vector<LidarScene::Vector> directions_;
+  std::vector<float> self_ranges_;
   Pose previous_{};
   uint64_t sample_{};
   Cloud frame_;

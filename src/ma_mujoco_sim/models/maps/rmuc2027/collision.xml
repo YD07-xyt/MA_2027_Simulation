@@ -8319,10 +8319,10 @@
   <worldbody>
     <geom name="ground_0" mesh="ground_0" type="mesh" group="3" material="deck" />
     <geom name="ground_1" mesh="ground_1" type="mesh" group="3" material="deck" />
-    <geom name="limit_0" type="box" group="3" pos="-0.04 8.0015656 0.25" size="0.04 8.0015656 0.25" material="wall" />
-    <geom name="limit_1" type="box" group="3" pos="28.04 8.0015656 0.25" size="0.04 8.0015656 0.25" material="wall" />
-    <geom name="limit_2" type="box" group="3" pos="14 -0.04 0.25" size="14 0.04 0.25" material="wall" />
-    <geom name="limit_3" type="box" group="3" pos="14 16.043131 0.25" size="14 0.04 0.25" material="wall" />
+    <geom name="limit_0" type="box" group="3" pos="-0.04 8.0015656 1.3047642" size="0.04 7.5 1.3047642" material="wall" />
+    <geom name="limit_1" type="box" group="3" pos="28.04 8.0015656 1.3047642" size="0.04 7.5 1.3047642" material="wall" />
+    <geom name="limit_2" type="box" group="3" pos="14 0.46156558 1.206567" size="14 0.04 1.206567" material="wall" />
+    <geom name="limit_3" type="box" group="3" pos="14 15.541566 1.206567" size="14 0.04 1.206567" material="wall" />
     <geom name="panel_0_0" mesh="panel_0_0" type="mesh" group="3" material="deck" />
     <geom name="panel_15_0" mesh="panel_15_0" type="mesh" group="3" material="deck" />
     <geom name="panel_15_1" mesh="panel_15_1" type="mesh" group="3" material="deck" />

@@ -4,16 +4,30 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <string_view>
 
-LidarScene::LidarScene(const mjModel * m, const mjData * d) {
+LidarScene::LidarScene(const mjModel * m, const mjData * d, int sensor_site) {
+  if (sensor_site >= m->nsite) throw std::invalid_argument("Invalid sensor site");
+  const int body = sensor_site < 0 ? 0 : m->site_bodyid[sensor_site];
+  // The material study carries B's original optical geometry in hidden group 5.
+  // Never index both the reference surface and its styled copy.
+  int optical_group = 0;
+  if (sensor_site >= 0) {
+    for (int i = m->body_geomadr[body]; i < m->body_geomadr[body] + m->body_geomnum[body]; ++i)
+      if (m->geom_group[i] == 5) optical_group = 5;
+  }
   device_.reset(rtcNewDevice(nullptr));
   if (!device_) throw std::runtime_error("Cannot initialize Embree");
   scene_.reset(rtcNewScene(device_.get()));
   if (!scene_) throw std::runtime_error("Cannot allocate map scene");
   int count = 0;
   for (int i = 0; i < m->ngeom; ++i) {
-    if (m->geom_bodyid[i] != 0 || m->geom_group[i] != 2 || m->geom_type[i] != mjGEOM_MESH)
-      continue;
+    if (m->geom_bodyid[i] != body || m->geom_type[i] != mjGEOM_MESH) continue;
+    // Group 1 also contains the decorative apron and backdrop. Only physical
+    // fence parts are optical surfaces; never trace against solid limit boxes.
+    const char * name = mj_id2name(m, mjOBJ_GEOM, i);
+    const bool fence = m->geom_group[i] == 1 && name && std::string_view(name).find("fence_") == 0;
+    if (sensor_site < 0 ? (m->geom_group[i] != 2 && !fence) : m->geom_group[i] != optical_group) continue;
     if (m->geom_contype[i] || m->geom_conaffinity[i])
       throw std::runtime_error("Contact geom in map surface group");
     const int mesh = m->geom_dataid[i];
@@ -39,7 +53,7 @@ LidarScene::LidarScene(const mjModel * m, const mjData * d) {
     rtcAttachGeometry(scene_.get(), geom.get());
     ++count;
   }
-  if (!count) throw std::runtime_error("No static map meshes in group 2");
+  if (!count) throw std::runtime_error(sensor_site < 0 ? "No static map meshes" : "No robot surfaces");
   rtcCommitScene(scene_.get());
   if (rtcGetDeviceError(device_.get()) != RTC_ERROR_NONE)
     throw std::runtime_error("Failed to build static map BVH");

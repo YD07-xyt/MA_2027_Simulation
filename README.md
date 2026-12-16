@@ -10,14 +10,14 @@ RoboMaster 2027 哨兵导航仿真。在 **RMUL 2027 3V3**、**RMUC 2027** 和�
 
 ```bash
 source /opt/ros/humble/setup.bash
-sudo apt install build-essential cmake python3-pip python3-colcon-common-extensions libglfw3-dev libembree-dev ros-humble-ament-cmake-gtest ros-humble-rosidl-default-generators
+sudo apt install build-essential cmake python3-pip python3-colcon-common-extensions libglfw3-dev libembree-dev ros-humble-ament-cmake-gtest ros-humble-rosidl-default-generators ros-humble-tf2-ros
 python3 -m pip install --target .cache/sdk --no-deps mujoco==3.3.7
 colcon build --packages-up-to ma_mujoco_sim --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
 source install/setup.bash
 ros2 launch ma_mujoco_sim simulation.launch.py
 ```
 
-窗口左上角显示仿真时间和底盘坐标。橙红色横条标记车头。按 `F` 切换底盘跟随和全场视角，`C` 切换碰撞代理，`V` 切换 RMUC 外围围挡和场馆布景。鼠标左键拖动旋转，右键平移，滚轮缩放，Esc 退出。无显示器时追加 `headless:=true`。
+窗口左上角显示仿真时间和底盘坐标，出生时车头沿 +X。按 `F` 切换底盘跟随和全场视角，`C` 切换碰撞代理，`V` 切换 RMUC 外围围挡和场馆布景。鼠标左键拖动旋转，右键平移，滚轮缩放，Esc 退出。无显示器时追加 `headless:=true`。
 
 本仓库的 `livox_ros_driver2` 仅生成官方消息接口。已有同名完整驱动的工作区应只保留一份同名包；使用外部安装时先加载对应环境，构建加 `--packages-ignore livox_ros_driver2`。
 
@@ -38,6 +38,43 @@ ros2 service call /sim/reset std_srvs/srv/Empty '{}'
 ros2 service call /sim/resume std_srvs/srv/Empty '{}'
 ```
 
+## MA27 原始装配
+
+![MuJoCo 中的 MA27 固定姿态，四轮原始网格为空](docs/mujoco/ma27-fixed.jpg)
+
+两张比赛地图和 `test_terrain` 默认使用原始 URDF 的固定装配姿态。9 个非空 STL 共 967,059 个三角面，未减面。四个轮组 STL 均为空，所以看不到轮子；按 `C` 可查看轮心处的接触支点和整车分区凸包。质量与惯量来自 URDF 合算，支点半径与虚拟传感器外参仍为测试值。[原始文件校验与重建](docs/mujoco/validation.md)。
+
+### 白色外环 A/B 对照
+
+[同机位对照图](docs/mujoco/ma27-ring-ab.jpg)左侧为默认原装配 A，右侧为排除疑似辅助体的 B。在启动命令末尾加 `exclude_cad_ring:=true` 选择 B，重启时省略该参数恢复 A。Viewer 左上角标注当前版本，`F` 跟随、`C` 查看碰撞体。该开关同时影响车身自遮挡，外环的 CAD 用途仍待机械组确认。
+
+### 查看 B 版材质效果
+
+```bash
+ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 appearance:=realistic mid360:=true
+```
+
+![MA27 B 版材质预设，RMUC 出生区斜视图](docs/mujoco/ma27-finish.jpg)
+
+按 `F` 查看近景。将 `appearance` 改为 `cad`，即可对照同一 B 版的原始配色；`original` 选择含外环的 A 版。面板上的“27”、红色条纹和材质是暂定设计，待实车照片校正。[五视角对照图](docs/mujoco/ma27-finish-comparison.jpg) · [材质配置与重建](docs/mujoco/appearance.md#ma27-材质预设)
+
+## 独立净空试验场景
+
+源文件没有变形轨迹。仅在 `ros2 launch ma_mujoco_sim simulation.launch.py world:=clearance_fixture` 中保留以下合成升降试验，不能用其尺寸判断 MA27 实车通行性。
+
+![同一机位下的导航测试车：左侧收拢，右侧展开](docs/mujoco/ma27-forms.jpg)
+
+按 `F` 跟随，`T` 切换收拢和展开，`C` 叠加场地和车体碰撞体。左上角显示实际行程和目标比例。上装采用通用升降包络，图中两种高度（240、320 mm）是导航测试参数，尚未按实车标定。外观、碰撞体、Mid360 和 IMU 一起移动。顶板可以挡住展开过程，离开顶板后会继续向目标运动。
+
+无窗口时可指定中间形态。下面先请求半程，再查看实际行程（米）：
+
+```bash
+ros2 topic pub --once /sim/extension_target std_msgs/msg/Float64 '{data: 0.5}'
+ros2 topic echo /sim/extension_m
+```
+
+`0` 收拢，`1` 展开。重置后恢复收拢。详见[传感器坐标和话题](docs/mujoco/interfaces.md)与[隧道验收](docs/mujoco/validation.md)。
+
 ## 切换到 RMUC 并查看地图扫描
 
 关闭原来的仿真窗口后执行：
@@ -52,6 +89,7 @@ ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 mid360:=true map_
 
 ## 进一步使用
 
+- [下一位开发者 / AI 交接记录](docs/mujoco/handoff.md)：当前问题、已验证的修复、复现命令及下一步任务。
 - [设计与取舍](docs/mujoco/design.md)：场地分解、接触驱动、时间同步、实车参数替换点。
 - [ROS 2 接口](docs/mujoco/interfaces.md)：启动参数、坐标系、话题、服务及重置语义。
 - [验证与问题记录](docs/mujoco/validation.md)：复现地图转换、运行测试、定位常见问题。

@@ -14,6 +14,8 @@ PYTHONPATH=.cache/sdk:.cache/converter python3 tools/map_converter/audit_rmuc.py
 
 ![全场高度、疑似漏光和两层高度偏差](rmuc-audit.png)
 
+第 1 组场馆和第 3 组的 `limit_*` 连续墙是根据规则补充的结构，原 STEP 没有对应面。全场高度对照排除这两者。围挡在 [RMUC 物理测试](../../src/ma_mujoco_sim/test/physics.cpp)和[独立探针](../../src/ma_mujoco_sim/test/fidelity_probe.cpp)中按实际仿真器的光学与接触路径单独验证。
+
 ## 2026-12-16 回归基线
 
 本轮[统计结果](rmuc-audit.json)通过项目内回归阈值。阈值用于发现模型变化，不能作为实车通过性保证。首轮运行将参考网格缺口也判成转换丢面；对照原三角网格后，单独报告这类坐标。716,800 个采样位置中，中央结构附近 4 个位置原网格和视觉层均未命中，碰撞层有命中。它们与 OCP 未三角化的 4 个面的对应关系尚未确定。参考无命中占比超过 0.001% 或出现在中心 ±1 m 之外时验收失败。
