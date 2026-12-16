@@ -1,0 +1,21 @@
+<mujocoinclude>
+  <asset>
+    <mesh name="venue_steel" file="maps/rmuc2027/venue_steel.msh" inertia="shell" />
+    <material name="venue_steel" rgba="0.14 0.15 0.166 1" specular="0.18" shininess=".38" />
+    <mesh name="venue_trim" file="maps/rmuc2027/venue_trim.msh" inertia="shell" />
+    <material name="venue_trim" rgba="0.24 0.25 0.26 1" specular="0.18" shininess=".38" />
+    <mesh name="venue_black" file="maps/rmuc2027/venue_black.msh" inertia="shell" />
+    <material name="venue_black" rgba="0.042 0.046 0.059 1" specular="0" shininess=".38" />
+    <mesh name="venue_wire" file="maps/rmuc2027/venue_wire.msh" inertia="shell" />
+    <material name="venue_wire" rgba="0.13 0.14 0.155 1" specular="0" shininess=".38" />
+    <mesh name="venue_apron" file="maps/rmuc2027/venue_apron.msh" inertia="shell" />
+    <material name="venue_apron" rgba="0.063 0.066 0.078 1" specular="0" shininess=".38" />
+  </asset>
+  <worldbody>
+    <geom name="venue_steel" type="mesh" mesh="venue_steel" material="venue_steel" group="1" mass="0" contype="0" conaffinity="0" />
+    <geom name="venue_trim" type="mesh" mesh="venue_trim" material="venue_trim" group="1" mass="0" contype="0" conaffinity="0" />
+    <geom name="venue_black" type="mesh" mesh="venue_black" material="venue_black" group="1" mass="0" contype="0" conaffinity="0" />
+    <geom name="venue_wire" type="mesh" mesh="venue_wire" material="venue_wire" group="1" mass="0" contype="0" conaffinity="0" />
+    <geom name="venue_apron" type="mesh" mesh="venue_apron" material="venue_apron" group="1" mass="0" contype="0" conaffinity="0" />
+  </worldbody>
+</mujocoinclude>

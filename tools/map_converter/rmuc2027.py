@@ -8,6 +8,7 @@ import shapely
 
 from scene import ROOT, values, visual_files
 from field_finish import atlas
+from venue import venue
 from step_mesh import tessellate
 
 SOURCE = ROOT / 'map/RMUC2027_V1.0.0.stp'
@@ -60,9 +61,9 @@ def surface_meshes(v, f, stats):
     x, y, z = centers.T
     relative = z - SLOPE * np.minimum(y, 2*RIDGE-y)
     # This STEP export has no reliable per-instance team palette. Use terrain bands.
-    palette = {'base': (0.31, 0.33, 0.37), 'edge': (0.26, 0.28, 0.32),
-               'road': (0.79, 0.81, 0.84), 'deck': (0.72, 0.73, 0.76),
-               'west': (0.67, 0.23, 0.19), 'east': (0.16, 0.36, 0.65)}
+    palette = {'base': (.96, .96, 1), 'edge': (.21, .22, .24),
+               'road': (.94, .94, .95), 'deck': (1, 1, 1),
+               'west': (.93, .92, .92), 'east': (.92, .92, .93)}
     style = np.select([relative < 0.015, abs(unit[:, 2]) < 0.5, relative < 0.28,
                        relative < 0.38, x < 14], [0, 1, 2, 3, 4], default=5)
     for i, (label, rgb) in enumerate(palette.items()):
@@ -165,10 +166,23 @@ def generate(refresh=False):
     v, f, starts, missing = assembly(refresh)
     stats = dict(cad_faces=len(starts), unmeshed_faces=missing, raw_triangles=len(f),
                  translation_m=OFFSET.tolist(), grid_m=0.006)
-    def uv(points):
-        return np.c_[points[:, 0] / 28, 1 - points[:, 1] / (2*RIDGE)]
+    def floor_uv(points):
+        return np.c_[points[:, 0] / 28, .5 - points[:, 1] / (4*RIDGE)]
 
-    files = visual_files('RMUC2027', surface_meshes(v, f, stats),
-                         (atlas(), dict.fromkeys(['rmuc_base', 'rmuc_road', 'rmuc_deck'], uv)))
+    def raised_uv(points):
+        return floor_uv(points) + [0, .5]
+
+    def upper_uv(points):
+        # Raised decks and tunnel caps share the upper sheet. Sample the
+        # unpainted lower sheet for dark fittings above those surfaces.
+        x, y, z = points.T
+        corner = ((x <= 3.12) & (y >= 10.9)) | ((x >= 24.88) & (y <= 5.1))
+        platform = (z < .62) | (corner & (z < 1.05))
+        return np.where(platform[:, None], raised_uv(points), [.25, .255])
+
+    surfaces = {'rmuc_base': floor_uv, 'rmuc_road': raised_uv, 'rmuc_deck': raised_uv,
+                'rmuc_west': upper_uv, 'rmuc_east': upper_uv}
+    files = visual_files('RMUC2027', surface_meshes(v, f, stats), (atlas(), surfaces))
+    files.update(venue(RIDGE, SLOPE))
     files['collision.xml'] = collision(v, f, starts)
     return files, stats

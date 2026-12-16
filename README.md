@@ -17,7 +17,7 @@ source install/setup.bash
 ros2 launch ma_mujoco_sim simulation.launch.py
 ```
 
-窗口左上角显示仿真时间和底盘坐标。橙红色横条标记车头。按 `F` 切换底盘跟随和全场视角，`C` 显示或隐藏第 3 组碰撞代理。鼠标左键拖动旋转，右键平移，滚轮缩放，Esc 退出。无显示器时追加 `headless:=true`。
+窗口左上角显示仿真时间和底盘坐标。橙红色横条标记车头。按 `F` 切换底盘跟随和全场视角，`C` 切换碰撞代理，`V` 切换 RMUC 外围围挡和场馆布景。鼠标左键拖动旋转，右键平移，滚轮缩放，Esc 退出。无显示器时追加 `headless:=true`。
 
 本仓库的 `livox_ros_driver2` 仅生成官方消息接口。已有同名完整驱动的工作区应只保留一份同名包；使用外部安装时先加载对应环境，构建加 `--packages-ignore livox_ros_driver2`。
 
@@ -46,7 +46,7 @@ ros2 service call /sim/resume std_srvs/srv/Empty '{}'
 ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 mid360:=true map_scan:=true
 ```
 
-![RMUC 2027 实际运行画面，分区标线为示意](docs/mujoco/rmuc-finish.png)
+![RMUC 2027 MuJoCo 原生渲染，标线参考规则手册图 4-1](docs/mujoco/rmuc-venue.jpg)
 
 在已加载工作区环境的另一终端执行 `ros2 topic hz /livox/lidar`。RViz2 的 Fixed Frame 设为 `livox_frame`，添加 PointCloud2，选择 `/livox/points` 和 Best Effort。两张比赛地图均可独立开启 `map_scan` 或 `mid360`。场地资源随包提供，首次启动无需解析 STEP。RMUC 场地较大，本机启动约 11 秒。
 
@@ -58,4 +58,4 @@ ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 mid360:=true map_
 - [双地图资源管理](docs/mujoco/maps.md)：从 STEP 生成资源、离线检查、核对雷达与碰撞层。
 - [RMUC 全场验收](docs/mujoco/geometry-audit.md)：高度热力图、隧道净空、异常坐标与回归阈值。
 - [机械重导交付清单](docs/mujoco/mechanical-handoff.md)：可转发给机械负责人。
-- [Arena-1 参考与渲染方案](docs/mujoco/appearance.md)：材质、视角与实车资产的接入选择。
+- [赛场外观与同机位对照](docs/mujoco/appearance.md)：官方依据、Arena-1 参考、MuJoCo 原生渲染复现。

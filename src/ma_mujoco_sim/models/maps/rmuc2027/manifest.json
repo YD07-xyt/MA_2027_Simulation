@@ -18,14 +18,20 @@
   "raw_triangles": 5591169,
   "sha256": {
     "collision.xml": "4a59ee3544fcaaf1774f7c91e1b2a7975a4fe509356abeaf95e4874f9a0012c6",
-    "rmuc_base.msh": "693964e748e2db11e78dbc3d7e4152c594aec51c001b9da78e39435b05714404",
-    "rmuc_deck.msh": "b2b0b5067066e5cc20d765dded8b9a0f0a9501fb4d6660563116796f83fe891f",
-    "rmuc_east.msh": "149c7c056be5e9a063e61534ac62421bb06c9019b23449db549cd057569fa488",
+    "rmuc_base.msh": "6fb409c57bb9fee4c8647be166209da9f56c99d8121cd314ac63c1c3b3ae864e",
+    "rmuc_deck.msh": "112ee2b58d86f58abc310b85702ba5f95cab28b29a75a960763a3e16bcde2d01",
+    "rmuc_east.msh": "7206e32a52f5882bc6184511859baee251255e639a91f10056b92101c152e067",
     "rmuc_edge.msh": "ba3df8e1960460b29d72c129b1002d323ede8fbb696ecd6fcf60a3a4b4ce04de",
-    "rmuc_road.msh": "15e23cc4e3809f4982dd312b1095c6f9a76bdc8334cb37fe8163e7b247e179d1",
-    "rmuc_west.msh": "a60ffe495d1a2396820e2dcb06e168bdff17277c1634272ed06cb3ff777fffed",
-    "surface.png": "348ae0ba223d8bea027c987feb3ef3a955472690822575d51ac31bcff2f65ff7",
-    "visual.xml": "9eb43ba8a75d6db1ca84efb0217a2fb48e376856a64929664a1a4719a5e72170"
+    "rmuc_road.msh": "a0626ae23227caeeda202814404afc62dca748339c3b19562a2b34a240ef809a",
+    "rmuc_west.msh": "9dca2769488a9f46b0e8de496b511693b8d64e8d759140b68de2a9042e1a9faf",
+    "surface.png": "dfef84622a85582cbf925c80ff2338c6c9bccb0d929ff0962cb36ee2ac5bdd8a",
+    "venue.xml": "f084b4e71fc5c28027911d9422ea6ed6646a1f92a896ca1742e0fc037c8fbd06",
+    "venue_apron.msh": "e882a956419ffff18ef5eaf8a1e1ce2ab0142dd24458a20beb4d19dd9fe9b52f",
+    "venue_black.msh": "e077176bdc0a139347a731c5cf805aa7e6b31a3310817c57aa0280ade3d85c40",
+    "venue_steel.msh": "6e64b6395582040bce07fadba4a5e4022bc264e4e69c6fa5c4bcb068403d92de",
+    "venue_trim.msh": "4a3e139b5367daa6bdfc0ff203788bad59eb7a5ba7c0f6b4e11cd76db01c7c35",
+    "venue_wire.msh": "802d78663fb0fbf3e41b93c81fb52e382b8d80ab9059d6eb1a7c05dcdd3c77fa",
+    "visual.xml": "744ebd3b792af8a07a841fa3a03a53232727640c781e243217d504824516b9dd"
   },
   "source_sha256": "a5ad3ede3b7674fc98f2e73b71717216383cb2b4b5dcdbe900c2038918bea8e0",
   "static_meshes": 6,
@@ -36,5 +42,6 @@
   ],
   "triangles": 631115,
   "unmeshed_faces": 4,
+  "venue_meshes": 5,
   "world": "RMUC2027"
 }

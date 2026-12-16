@@ -22,6 +22,7 @@ python3 tools/map_converter/convert.py all --verify
 将 `RMUL2027_3V3_V1.0.0.stp` 和 `RMUC2027_V1.0.0.stp` 放在本地 `map/` 下。只转换一张时，只需要相应文件。脚本按源文件 SHA-256 识别已核验的版本。更换版本后需重新核对场地坐标、几何分类及测试采样点。
 
 ```bash
+sudo apt install fonts-liberation
 python3 -m pip install --target .cache/converter -r tools/map_converter/requirements.txt
 PYTHONPATH=.cache/converter python3 tools/map_converter/convert.py all --check
 ```
@@ -45,7 +46,7 @@ ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 map_scan:=true
 
 ![RMUC 场地、中央高地与两侧起伏路](rmuc-finish.png)
 
-`surface.png` 和网格中的 UV 来自[场地外观生成器](../../tools/map_converter/field_finish.py)，标线仅作视图参照。全场偏差及射线覆盖率见[几何验收](geometry-audit.md)。
+`surface.png` 和网格中的 UV 来自[场地外观生成器](../../tools/map_converter/field_finish.py)，标线仅作视图参照。重新生成 RMUC 贴图需 `LiberationSans-BoldItalic.ttf`。`venue.xml` 引用 5 个独立的第 1 组布景网格，校验资源时计入哈希，场地包围盒和雷达三角形计数仅统计第 2 组。详见[同机位对照](appearance.md)与[几何验收](geometry-audit.md)。
 
 ### RMUC 几何简化的适用范围
 

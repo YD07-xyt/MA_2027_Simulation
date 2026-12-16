@@ -75,14 +75,27 @@ def inspect_mesh(blob):
 
 
 def manifest(name, files, source_hash, bounds, **metadata):
-    counts, lower, upper = zip(*(inspect_mesh(blob) for k, blob in files.items() if k.endswith('.msh')))
+    meshes = {k: inspect_mesh(blob) for k, blob in files.items() if k.endswith('.msh')}
+    venue_names = {k for k in meshes if k.startswith('venue_')}
+    if name == 'RMUC2027':
+        venue = ET.fromstring(files['venue.xml'])
+        refs = {m.attrib['name']: m.attrib['file'] for m in venue.findall('asset/mesh')}
+        decor = venue.findall('worldbody/geom')
+        expected_files = {f'maps/rmuc2027/{k}' for k in venue_names}
+        if (not refs or set(refs.values()) != expected_files or
+                {g.get('mesh') for g in decor} != set(refs) or
+                any((g.get('group'), g.get('contype'), g.get('conaffinity')) != ('1', '0', '0')
+                    for g in decor)):
+            raise ValueError('Venue meshes must be non-contact group 1')
+        metadata['venue_meshes'] = len(venue_names)
+    counts, lower, upper = zip(*(m for k, m in meshes.items() if k not in venue_names))
     actual = np.array([np.min(lower, axis=0), np.max(upper, axis=0)], dtype=float)
     if not np.allclose(actual, bounds, atol=0.002, rtol=0):
         raise ValueError(f'{name}: unexpected map frame or scale: {actual}')
     root = ET.fromstring(files['visual.xml'])
     collision = ET.fromstring(files['collision.xml'])
     assets = {mesh.attrib['name']: mesh.attrib['file'] for mesh in root.findall('asset/mesh')}
-    expected = {f'maps/{name.lower()}/{key}' for key in files if key.endswith('.msh')}
+    expected = {f'maps/{name.lower()}/{key}' for key in meshes if key not in venue_names}
     if set(assets.values()) != expected:
         raise ValueError('Visual mesh files do not match the asset list')
     geoms = collision.findall('worldbody/geom')

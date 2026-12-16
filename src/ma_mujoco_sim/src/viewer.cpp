@@ -38,6 +38,7 @@ Viewer::Viewer(const mjModel * model) : model_(model) {
       if (!follow) mju_copy3(v->camera_.lookat, v->model_->stat.center);
     }
     if (key == GLFW_KEY_C) v->options_.geomgroup[3] = !v->options_.geomgroup[3];
+    if (key == GLFW_KEY_V) v->options_.geomgroup[1] = !v->options_.geomgroup[1];
   });
   glfwSetScrollCallback(window_, [](GLFWwindow * win, double, double dy) {
     auto * v = static_cast<Viewer *>(glfwGetWindowUserPointer(win));
