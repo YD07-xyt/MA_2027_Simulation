@@ -1,0 +1,10 @@
+<mujoco model="RMUC 2027">
+  <include file="common.xml"/>
+  <statistic center="14 8 0.3" extent="28"/>
+  <include file="maps/rmuc2027/collision.xml"/>
+  <include file="maps/rmuc2027/visual.xml"/>
+  <include file="sentry.xml"/>
+  <keyframe>
+    <key name="spawn" qpos="3.21 9.6 0.31 1 0 0 0"/>
+  </keyframe>
+</mujoco>

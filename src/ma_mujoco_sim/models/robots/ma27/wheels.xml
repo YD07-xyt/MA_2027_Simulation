@@ -1,0 +1,22 @@
+<mujocoinclude>
+  <frame pos="-0.20634 0.20634 0.01995" zaxis="-0.70710223 0.70711133 -3.5549718e-06">
+    <geom name="rl" class="support" />
+    <geom class="tire" />
+    <geom class="hub" />
+  </frame>
+  <frame pos="0.20634 0.20634 0.01995" zaxis="0.70710354 0.70711002 -3.5549718e-06">
+    <geom name="fl" class="support" />
+    <geom class="tire" />
+    <geom class="hub" />
+  </frame>
+  <frame pos="0.20634 -0.20634 0.01995" zaxis="0.70710743 -0.70710614 -3.5549718e-06">
+    <geom name="fr" class="support" />
+    <geom class="tire" />
+    <geom class="hub" />
+  </frame>
+  <frame pos="-0.20634 -0.20634 0.01995" zaxis="-0.70710873 -0.70710483 -3.5549718e-06">
+    <geom name="rr" class="support" />
+    <geom class="tire" />
+    <geom class="hub" />
+  </frame>
+</mujocoinclude>

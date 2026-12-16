@@ -1,0 +1,39 @@
+{
+  "bounds_m": [
+    [
+      1.1e-05,
+      0.0,
+      -0.090472
+    ],
+    [
+      28.000004,
+      16.003132,
+      3.707961
+    ]
+  ],
+  "cad_faces": 214790,
+  "collision_geoms": 8319,
+  "grid_m": 0.006,
+  "max_vertex_shift_m": 0.0100266,
+  "raw_triangles": 5591169,
+  "sha256": {
+    "collision.xml": "4a59ee3544fcaaf1774f7c91e1b2a7975a4fe509356abeaf95e4874f9a0012c6",
+    "rmuc_base.msh": "e2c8410e64d8a986b0baad6e2792081d5ec424e62b0cec9e3e8649251eb5c0a3",
+    "rmuc_deck.msh": "1fe95f8c7b0c95623ffd57b11666c1dcb9afdba09597295cbcdef22cec395dc6",
+    "rmuc_east.msh": "149c7c056be5e9a063e61534ac62421bb06c9019b23449db549cd057569fa488",
+    "rmuc_edge.msh": "ba3df8e1960460b29d72c129b1002d323ede8fbb696ecd6fcf60a3a4b4ce04de",
+    "rmuc_road.msh": "31f4ec6993dd48694f2145030b7fd6bae16ade71e555ec1d4413d8bb03ef34de",
+    "rmuc_west.msh": "a60ffe495d1a2396820e2dcb06e168bdff17277c1634272ed06cb3ff777fffed",
+    "visual.xml": "11e5f2ecc4e76acf59e320a2e46bb183813972221c8729ff2ecc5358d5229a5b"
+  },
+  "source_sha256": "a5ad3ede3b7674fc98f2e73b71717216383cb2b4b5dcdbe900c2038918bea8e0",
+  "static_meshes": 6,
+  "translation_m": [
+    14.0,
+    6.3772219,
+    1.85087204
+  ],
+  "triangles": 631115,
+  "unmeshed_faces": 4,
+  "world": "RMUC2027"
+}

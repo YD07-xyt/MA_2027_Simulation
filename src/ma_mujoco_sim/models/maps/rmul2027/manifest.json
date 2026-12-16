@@ -1,0 +1,34 @@
+{
+  "bounds_m": [
+    [
+      -0.3,
+      -0.3,
+      -0.1
+    ],
+    [
+      12.3,
+      8.3,
+      0.42
+    ]
+  ],
+  "cad_faces": 1274,
+  "collision_geoms": 26,
+  "sha256": {
+    "collision.xml": "243e905fce5e60d26c49cd1b7e8a2208d716cf91d8f41efa7174380062cded1e",
+    "rmul_cad_168.msh": "af1a3f31caf15e40f6dd91f120f4fd34c9d9661db0a9bb642d4d39889ea842fc",
+    "rmul_cad_172.msh": "5b4700a10f4a621f64ae3d28e4398ab59e12e072aaaf69567f1d56c9675cef39",
+    "rmul_cad_233.msh": "d21f2959d979e5a9df566c8ac3b114d74870ee062a9a5388cb773987981915c3",
+    "rmul_cad_265.msh": "cd044443fdf001230dd3874c021ff7ec925302368dbf12fa539c6803214c6565",
+    "rmul_cad_325.msh": "842bf4d8b341e05cc4229b869c0141369401dbe103a84d5a515b53cbb2188375",
+    "rmul_cad_36.msh": "1dcd3cf279e8413e874ef1b497f0d29c9029bba7107f1263f6b1cedc24d3257a",
+    "rmul_cad_66.msh": "2efacc0ace8773d88d4f1e85243fee70cd4ebbfb0feb65e000ee16e48c9349dc",
+    "rmul_cad_9.msh": "0c90cba5834f0f0468fa11b7aaa9485bcd06c217fc84e1c97421ed0bc8fdd99c",
+    "visual.xml": "6fd5bee5f3458042bbbef8162d0594d74a1008f91036ca671405c6bf0cba4edc"
+  },
+  "source_sha256": "7d47c1b6a6a0253a732e46cb122bb84410b11d5134bcb5658104299db4a48ca4",
+  "static_meshes": 8,
+  "transform_m": "6-X, 4-Z, -Y",
+  "triangles": 3687,
+  "unmeshed_faces": 0,
+  "world": "RMUL2027"
+}

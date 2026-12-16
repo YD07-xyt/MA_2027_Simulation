@@ -1,0 +1,46 @@
+<mujocoinclude>
+  <default>
+    <default class="support">
+      <geom type="sphere" size="0.06" priority="1" condim="1" group="3" rgba="0 0 0 0"/>
+    </default>
+    <default class="visual">
+      <geom contype="0" conaffinity="0" mass="0" group="2"/>
+      <default class="tire">
+        <geom type="cylinder" size="0.06 0.016" rgba="0.08 0.1 0.12 1"/>
+      </default>
+      <default class="hub">
+        <geom type="cylinder" size="0.033 0.017" material="metal"/>
+      </default>
+    </default>
+  </default>
+  <asset>
+    <mesh name="ma27_visual" file="robots/ma27/chassis.stl" inertia="shell"/>
+    <!-- Octagonal collision envelope, 583 x 583 x 133 mm. -->
+    <mesh name="ma27_hull" vertex="
+       .2915 .108 -.0665   .108 .2915 -.0665  -.108 .2915 -.0665  -.2915 .108 -.0665
+      -.2915 -.108 -.0665 -.108 -.2915 -.0665  .108 -.2915 -.0665  .2915 -.108 -.0665
+       .2915 .108  .0665   .108 .2915  .0665  -.108 .2915  .0665  -.2915 .108  .0665
+      -.2915 -.108  .0665 -.108 -.2915  .0665  .108 -.2915  .0665  .2915 -.108  .0665"/>
+  </asset>
+  <worldbody>
+    <!-- MA27 navigation model. Mass, COM, wheel size and IMU are provisional. -->
+    <body name="base_link" pos="1.25 6.75 0.135">
+      <freejoint/>
+      <inertial pos="0 0 0" mass="20" diaginertia="0.45 0.55 0.8"/>
+      <!-- URDF wheel center Z=19.95 mm; base_link is 70 mm above the axles. -->
+      <frame pos="0 0 -0.08995">
+        <geom class="visual" type="mesh" mesh="ma27_visual" material="deck"/>
+        <geom name="chassis" type="mesh" mesh="ma27_hull" pos="0 0 0.0525" group="3" rgba="0 0 0 0"/>
+        <include file="robots/ma27/wheels.xml"/>
+      </frame>
+      <!-- Retain the 255 mm navigation clearance fixture and +X marker. -->
+      <geom type="cylinder" size="0.095 0.048" pos="0 0 0.077" material="metal"/>
+      <geom class="visual" type="box" pos="0.18 0 0.032" size="0.025 0.12 0.004" rgba="0.1 1 0.85 1"/>
+      <site name="imu_frame" pos="0 0 0.1" size="0.004"/>
+    </body>
+  </worldbody>
+  <sensor>
+    <accelerometer site="imu_frame"/>
+    <gyro site="imu_frame"/>
+  </sensor>
+</mujocoinclude>

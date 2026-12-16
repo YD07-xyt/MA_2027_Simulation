@@ -1,0 +1,73 @@
+#include "lidar_scene.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+
+LidarScene::LidarScene(const mjModel * m, const mjData * d) {
+  device_.reset(rtcNewDevice(nullptr));
+  if (!device_) throw std::runtime_error("Cannot initialize Embree");
+  scene_.reset(rtcNewScene(device_.get()));
+  if (!scene_) throw std::runtime_error("Cannot allocate map scene");
+  int count = 0;
+  for (int i = 0; i < m->ngeom; ++i) {
+    if (m->geom_bodyid[i] != 0 || m->geom_group[i] != 2 || m->geom_type[i] != mjGEOM_MESH)
+      continue;
+    if (m->geom_contype[i] || m->geom_conaffinity[i])
+      throw std::runtime_error("Contact geom in map surface group");
+    const int mesh = m->geom_dataid[i];
+    const int nv = m->mesh_vertnum[mesh], nf = m->mesh_facenum[mesh];
+    std::unique_ptr<RTCGeometryTy, decltype(&rtcReleaseGeometry)> geom(
+        rtcNewGeometry(device_.get(), RTC_GEOMETRY_TYPE_TRIANGLE), rtcReleaseGeometry);
+    if (!geom) throw std::bad_alloc();
+    auto * vertices = static_cast<float *>(rtcSetNewGeometryBuffer(
+        geom.get(), RTC_BUFFER_TYPE_VERTEX, 0, RTC_FORMAT_FLOAT3, 3 * sizeof(float), nv));
+    auto * faces = static_cast<unsigned *>(rtcSetNewGeometryBuffer(
+        geom.get(), RTC_BUFFER_TYPE_INDEX, 0, RTC_FORMAT_UINT3, 3 * sizeof(unsigned), nf));
+    if (!vertices || !faces) throw std::bad_alloc();
+    // MuJoCo recenters and rotates each compiled mesh into its inertial frame.
+    for (int j = 0; j < nv; ++j) {
+      const auto * src = m->mesh_vert + 3 * (m->mesh_vertadr[mesh] + j);
+      double local[] = {src[0], src[1], src[2]}, world[3];
+      mju_mulMatVec3(world, d->geom_xmat + 9 * i, local);
+      mju_addTo3(world, d->geom_xpos + 3 * i);
+      std::copy_n(world, 3, vertices + 3 * j);
+    }
+    std::copy_n(m->mesh_face + 3 * m->mesh_faceadr[mesh], nf * 3, faces);
+    rtcCommitGeometry(geom.get());
+    rtcAttachGeometry(scene_.get(), geom.get());
+    ++count;
+  }
+  if (!count) throw std::runtime_error("No static map meshes in group 2");
+  rtcCommitScene(scene_.get());
+  if (rtcGetDeviceError(device_.get()) != RTC_ERROR_NONE)
+    throw std::runtime_error("Failed to build static map BVH");
+}
+
+std::vector<float> LidarScene::ranges(const std::vector<Ray> & rays, float max_range) const {
+  if (!std::isfinite(max_range) || max_range <= 0) throw std::invalid_argument("Invalid ray limit");
+  if (rays.empty()) return {};
+  std::vector<RTCRayHit> batch(rays.size());
+  for (size_t i = 0; i < rays.size(); ++i) {
+    const auto & [o, v] = rays[i];
+    const double length = mju_norm3(v.data());
+    if (!std::isfinite(length) || length <= 0 || !std::isfinite(mju_norm3(o.data())))
+      throw std::invalid_argument("Invalid map ray");
+    auto & r = batch[i].ray;
+    r.org_x = o[0]; r.org_y = o[1]; r.org_z = o[2];
+    r.dir_x = v[0] / length; r.dir_y = v[1] / length; r.dir_z = v[2] / length;
+    r.tfar = max_range;
+    r.mask = ~0u;
+    batch[i].hit.geomID = RTC_INVALID_GEOMETRY_ID;
+  }
+  RTCIntersectContext context;
+  rtcInitIntersectContext(&context);
+  rtcIntersect1M(scene_.get(), &context, batch.data(), batch.size(), sizeof(RTCRayHit));
+  std::vector<float> result;
+  result.reserve(rays.size());
+  for (const auto & hit : batch)
+    result.push_back(hit.hit.geomID == RTC_INVALID_GEOMETRY_ID
+                         ? std::numeric_limits<float>::infinity() : hit.ray.tfar);
+  return result;
+}
