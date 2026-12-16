@@ -6,6 +6,7 @@
 
 Viewer::Viewer(const mjModel * model) : model_(model) {
   if (!glfwInit()) throw std::runtime_error("GLFW unavailable; try headless:=true");
+  glfwWindowHint(GLFW_SAMPLES, 4);
   window_ = glfwCreateWindow(1200, 850, "MA 2027 | MuJoCo", nullptr, nullptr);
   if (!window_) {
     glfwTerminate();
@@ -24,6 +25,20 @@ Viewer::Viewer(const mjModel * model) : model_(model) {
   mjr_defaultContext(&context_);
   mjr_makeContext(model, &context_, mjFONTSCALE_150);
   glfwSetWindowUserPointer(window_, this);
+  glfwSetKeyCallback(window_, [](GLFWwindow * win, int key, int, int action, int) {
+    if (action != GLFW_PRESS) return;
+    auto * v = static_cast<Viewer *>(glfwGetWindowUserPointer(win));
+    if (key == GLFW_KEY_F) {
+      const bool follow = v->camera_.type != mjCAMERA_TRACKING;
+      v->camera_.type = follow ? mjCAMERA_TRACKING : mjCAMERA_FREE;
+      v->camera_.trackbodyid = mj_name2id(v->model_, mjOBJ_BODY, "base_link");
+      v->camera_.distance = follow ? 1.05 : v->model_->stat.extent;
+      v->camera_.azimuth = follow ? 135 : 90;
+      v->camera_.elevation = follow ? -28 : -68;
+      if (!follow) mju_copy3(v->camera_.lookat, v->model_->stat.center);
+    }
+    if (key == GLFW_KEY_C) v->options_.geomgroup[3] = !v->options_.geomgroup[3];
+  });
   glfwSetScrollCallback(window_, [](GLFWwindow * win, double, double dy) {
     auto * v = static_cast<Viewer *>(glfwGetWindowUserPointer(win));
     mjv_moveCamera(v->model_, mjMOUSE_ZOOM, 0, -0.05 * dy, &v->scene_, &v->camera_);
@@ -52,6 +67,8 @@ bool Viewer::draw(const Simulation & sim, bool paused) {
   }
   x_ = x;
   y_ = y;
+  if (camera_.type == mjCAMERA_TRACKING)
+    mju_copy3(camera_.lookat, sim.data()->xpos + 3 * camera_.trackbodyid);
   mjv_updateScene(sim.model(), sim.data(), &options_, nullptr, &camera_, mjCAT_ALL, &scene_);
   mjr_render(viewport, &scene_, &context_);
   char status[100];

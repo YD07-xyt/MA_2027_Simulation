@@ -1,5 +1,6 @@
 #include "simulation.hpp"
 #include "lidar_scene.hpp"
+#include "mid360.hpp"
 #include "viewer.hpp"
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
@@ -27,11 +28,21 @@ using Empty = std_srvs::srv::Empty;
 
 class Bridge {
  public:
-  Bridge(rclcpp::Node & node, Simulation & sim) : sim_(sim) {
-    if (node.declare_parameter("map_scan", false)) {
+  Bridge(rclcpp::Node & node, Simulation & sim, const std::string & share) : sim_(sim) {
+    const bool scan = node.declare_parameter("map_scan", false);
+    const bool mid = node.declare_parameter("mid360", false);
+    if (scan || mid) scene_ = std::make_unique<LidarScene>(sim.model(), sim.data());
+    if (mid) {
+      lidar_site_ = mj_name2id(sim.model(), mjOBJ_SITE, "livox_frame");
+      if (lidar_site_ < 0) throw std::runtime_error("Missing livox_frame");
+      mid360_ = std::make_unique<Mid360>(*scene_, share + "/patterns/mid360.bin");
+      mid360_->reset(lidarPose());
+      livox_ = node.create_publisher<Mid360::Cloud>("/livox/lidar", 5);
+      points_ = node.create_publisher<sensor_msgs::msg::PointCloud2>("/livox/points", rclcpp::SensorDataQoS());
+    }
+    if (scan) {
       site_ = mj_name2id(sim.model(), mjOBJ_SITE, "imu_frame");
       if (site_ < 0) throw std::runtime_error("Missing imu_frame scan origin");
-      scene_ = std::make_unique<LidarScene>(sim.model(), sim.data());
       scan_ = node.create_publisher<Scan>("/sim/map_scan", rclcpp::SensorDataQoS());
     }
     clock_ = node.create_publisher<Clock>("/clock", 1);
@@ -50,6 +61,7 @@ class Bridge {
     });
     reset_ = node.create_service<Empty>("/sim/reset", [this](Empty::Request::SharedPtr, Empty::Response::SharedPtr) {
       sim_.reset();
+      if (mid360_) mid360_->reset(lidarPose());
       trajectory_.poses.clear();
       publish();
     });
@@ -61,6 +73,12 @@ class Bridge {
     const auto * d = sim_.data();
     const int64_t tick = std::llround(d->time * 1000);
     const rclcpp::Time stamp(tick * 1000000LL, RCL_ROS_TIME);
+    if (mid360_ && tick > 0) {
+      if (auto frame = mid360_->step(lidarPose())) {
+        if (points_->get_subscription_count()) points_->publish(Mid360::pointCloud(*frame));
+        livox_->publish(*frame);
+      }
+    }
     if (tick % 2 == 0) {
       Clock msg;
       msg.clock = stamp;
@@ -114,6 +132,13 @@ class Bridge {
   }
 
  private:
+  Mid360::Pose lidarPose() const {
+    Mid360::Pose pose;
+    mju_copy3(pose.position.data(), sim_.data()->site_xpos + 3 * lidar_site_);
+    mju_mat2Quat(pose.rotation.data(), sim_.data()->site_xmat + 9 * lidar_site_);
+    return pose;
+  }
+
   void publishScan(const rclcpp::Time & stamp) {
     Scan msg;
     msg.header.stamp = stamp;
@@ -139,6 +164,10 @@ class Bridge {
 
   int site_{};
   std::unique_ptr<LidarScene> scene_;
+  int lidar_site_{};
+  std::unique_ptr<Mid360> mid360_;
+  rclcpp::Publisher<Mid360::Cloud>::SharedPtr livox_;
+  rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr points_;
   rclcpp::Publisher<Scan>::SharedPtr scan_;
   Simulation & sim_;
   bool paused_{};
@@ -160,7 +189,7 @@ void run(const rclcpp::Node::SharedPtr & node) {
   Simulation sim(share + "/models/" + world + ".xml");
   std::unique_ptr<Viewer> viewer;
   if (!headless) viewer = std::make_unique<Viewer>(sim.model());
-  Bridge bridge(*node, sim);
+  Bridge bridge(*node, sim, share);
   rclcpp::executors::SingleThreadedExecutor executor;
   executor.add_node(node);
   RCLCPP_INFO(node->get_logger(), "MuJoCo %s | %s | %s", mj_versionString(), world.c_str(),

@@ -9,10 +9,11 @@ import time
 
 import rclpy
 from geometry_msgs.msg import Twist
+from livox_ros_driver2.msg import CustomMsg
 from nav_msgs.msg import Odometry, Path
 from rclpy.qos import qos_profile_sensor_data
 from rosgraph_msgs.msg import Clock
-from sensor_msgs.msg import Imu, LaserScan
+from sensor_msgs.msg import Imu, LaserScan, PointCloud2
 from std_srvs.srv import Empty
 
 
@@ -22,6 +23,8 @@ def check(node, world):
     for key, topic, kind in [('clock', '/clock', Clock), ('imu', '/livox/imu', Imu),
                              ('odometry', '/sim/ground_truth/odom', Odometry),
                              ('path', '/sim/ground_truth/path', Path),
+                             ('lidar', '/livox/lidar', CustomMsg),
+                             ('points', '/livox/points', PointCloud2),
                              ('scan', '/sim/map_scan', LaserScan)]:
         node.create_subscription(kind, topic, partial(latest.__setitem__, key), qos_profile_sensor_data)
     pub = node.create_publisher(Twist, '/cmd_vel', 1)
@@ -44,11 +47,18 @@ def check(node, world):
         end = time.monotonic() + seconds
         wait(lambda: time.monotonic() >= end, 'drain')
 
-    wait(lambda: len(latest) == 5 and pub.get_subscription_count() == 1 and
+    wait(lambda: len(latest) == 7 and pub.get_subscription_count() == 1 and
          all(c.service_is_ready() for c in clients.values()), 'discovery', 60)
     scan = latest['scan']
     assert scan.header.frame_id == 'imu_frame' and len(scan.ranges) == 720
     assert 0 < min(scan.ranges) < 20
+    lidar = latest['lidar']
+    assert lidar.header.frame_id == 'livox_frame'
+    assert lidar.timebase == lidar.header.stamp.sec * 10**9 + lidar.header.stamp.nanosec
+    assert 0 < lidar.point_num == len(lidar.points) <= 20000
+    times = [p.offset_time for p in lidar.points]
+    assert times == sorted(times) and times[-1] < 100000000
+    assert latest['points'].point_step == 26 and latest['points'].width > 0
     assert abs(latest['imu'].linear_acceleration.z - 9.81) < 0.1
     assert latest['odometry'].child_frame_id == 'base_link'
     cmd = Twist()
@@ -75,10 +85,14 @@ def check(node, world):
          'reset while paused')
     pub.publish(cmd)
     drain(0.1)
+    reset_frames = []
+    node.create_subscription(CustomMsg, '/livox/lidar', lambda msg: reset_frames.append(msg.timebase),
+                             qos_profile_sensor_data)
     call('resume')
-    wait(lambda: latest['path'].header.stamp.nanosec >= 400_000_000, 'resume')
+    wait(lambda: latest['path'].header.stamp.nanosec >= 400_000_000 and len(reset_frames) >= 3, 'resume')
+    assert reset_frames[:3] == [0, 100000000, 200000000], reset_frames
     assert abs(latest['odometry'].pose.pose.position.x - start) < 1e-4
-    print(f'PASS {world}: x={start} -> {x:.3f} -> {start} m; scan, IMU, clock, path, pause/reset/resume')
+    print(f'PASS {world}: x={start} -> {x:.3f} -> {start} m; {lidar.point_num} returns, scan, IMU, clock, path, pause/reset/resume')
 
 
 if __name__ == '__main__':
@@ -91,7 +105,7 @@ if __name__ == '__main__':
     rclpy.init()
     node = rclpy.create_node('ma_smoke_test')
     process = subprocess.Popen(['ros2', 'launch', 'ma_mujoco_sim', 'simulation.launch.py',
-                                'world:=' + args.world, 'map_scan:=true',
+                                'world:=' + args.world, 'map_scan:=true', 'mid360:=true',
                                 'headless:=' + str(not args.viewer).lower()], start_new_session=True)
     try:
         check(node, args.world)

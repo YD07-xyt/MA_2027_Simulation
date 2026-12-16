@@ -5,15 +5,14 @@
     </default>
     <default class="visual">
       <geom contype="0" conaffinity="0" mass="0" group="2"/>
-      <default class="tire">
-        <geom type="cylinder" size="0.06 0.016" rgba="0.08 0.1 0.12 1"/>
-      </default>
-      <default class="hub">
-        <geom type="cylinder" size="0.033 0.017" material="metal"/>
-      </default>
     </default>
   </default>
   <asset>
+    <material name="aluminium" rgba="0.49 0.54 0.58 1" specular="0.55" shininess="0.42"/>
+    <material name="graphite" rgba="0.105 0.125 0.15 1" specular="0.36" shininess="0.34"/>
+    <material name="rubber" rgba="0.038 0.043 0.052 1" specular="0.12" shininess="0.12"/>
+    <material name="optics" rgba="0.023 0.055 0.067 1" specular="0.92" shininess="0.82"/>
+    <material name="accent" rgba="0.87 0.16 0.065 1" specular="0.28" shininess="0.28"/>
     <mesh name="ma27_visual" file="robots/ma27/chassis.stl" inertia="shell"/>
     <!-- Octagonal collision envelope, 583 x 583 x 133 mm. -->
     <mesh name="ma27_hull" vertex="
@@ -29,14 +28,24 @@
       <inertial pos="0 0 0" mass="20" diaginertia="0.45 0.55 0.8"/>
       <!-- URDF wheel center Z=19.95 mm; base_link is 70 mm above the axles. -->
       <frame pos="0 0 -0.08995">
-        <geom class="visual" type="mesh" mesh="ma27_visual" material="deck"/>
+        <geom class="visual" type="mesh" mesh="ma27_visual" material="aluminium"/>
         <geom name="chassis" type="mesh" mesh="ma27_hull" pos="0 0 0.0525" group="3" rgba="0 0 0 0"/>
         <include file="robots/ma27/wheels.xml"/>
       </frame>
-      <!-- Retain the 255 mm navigation clearance fixture and +X marker. -->
-      <geom type="cylinder" size="0.095 0.048" pos="0 0 0.077" material="metal"/>
-      <geom class="visual" type="box" pos="0.18 0 0.032" size="0.025 0.12 0.004" rgba="0.1 1 0.85 1"/>
+      <!-- Navigation clearance proxy, separate from the illustrative sensor housing. -->
+      <geom type="cylinder" size="0.095 0.048" pos="0 0 0.077" material="metal" group="3"/>
+      <frame childclass="visual">
+        <geom type="cylinder" size="0.068 0.007" pos="0 0 0.036" material="graphite"/>
+        <geom type="box" size="0.039 0.039 0.005" pos="0 0 0.048" material="aluminium"/>
+        <geom type="box" size="0.033 0.033 0.011" pos="0 0 0.064" material="graphite"/>
+        <geom type="cylinder" size="0.034 0.004" pos="0 0 0.079" material="aluminium"/>
+        <geom type="cylinder" size="0.032 0.014" pos="0 0 0.097" material="optics"/>
+        <geom type="ellipsoid" size="0.032 0.032 0.015" pos="0 0 0.11" material="optics"/>
+        <geom type="cylinder" size="0.017 0.001" pos="0 0 0.123" material="graphite"/>
+        <geom type="box" pos="0.18 0 0.032" size="0.009 0.08 0.003" material="accent"/>
+      </frame>
       <site name="imu_frame" pos="0 0 0.1" size="0.004"/>
+      <site name="livox_frame" pos="0 0 0.1" size="0.001" rgba="0 0 0 0"/>
     </body>
   </worldbody>
   <sensor>

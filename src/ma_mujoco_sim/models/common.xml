@@ -4,8 +4,9 @@
     <geom solref="0.005 1" solimp="0.95 0.99 0.001"/>
   </default>
   <visual>
-    <headlight ambient="0.4 0.4 0.4" diffuse="0.18 0.18 0.18"/>
-    <map znear="0.002"/>
+    <headlight ambient="0.34 0.35 0.38" diffuse="0.15 0.15 0.16" specular="0.12 0.12 0.12"/>
+    <quality shadowsize="4096" numslices="48" numstacks="24"/>
+    <map znear="0.0005"/>
   </visual>
   <asset>
     <texture type="skybox" builtin="gradient" rgb1="0.1 0.14 0.2" rgb2="0.24 0.31 0.4" width="256" height="256"/>
@@ -19,6 +20,7 @@
     <material name="green" rgba="0.14 0.54 0.43 1"/>
   </asset>
   <worldbody>
-    <light pos="6 4 9" dir="0.3 -0.4 -1" directional="true" diffuse="0.44 0.44 0.44"/>
+    <light pos="6 4 9" dir="0.3 -0.4 -1" directional="true" diffuse="0.55 0.51 0.47" specular="0.5 0.48 0.45"/>
+    <light pos="2 1 4" dir="-0.6 0.5 -0.3" directional="true" castshadow="false" diffuse="0.17 0.19 0.23" specular="0.3 0.33 0.38"/>
   </worldbody>
 </mujocoinclude>

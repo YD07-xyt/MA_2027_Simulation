@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 
 from scene import ROOT, values, visual_files
+from field_finish import atlas
 from step_mesh import tessellate
 
 SOURCE = ROOT / 'map/RMUC2027_V1.0.0.stp'
@@ -59,9 +60,9 @@ def surface_meshes(v, f, stats):
     x, y, z = centers.T
     relative = z - SLOPE * np.minimum(y, 2*RIDGE-y)
     # This STEP export has no reliable per-instance team palette. Use terrain bands.
-    palette = {'base': (0.49, 0.54, 0.59), 'edge': (0.23, 0.28, 0.36),
-               'road': (0.69, 0.75, 0.80), 'deck': (0.42, 0.69, 0.64),
-               'west': (0.77, 0.32, 0.29), 'east': (0.24, 0.45, 0.76)}
+    palette = {'base': (0.31, 0.33, 0.37), 'edge': (0.26, 0.28, 0.32),
+               'road': (0.79, 0.81, 0.84), 'deck': (0.72, 0.73, 0.76),
+               'west': (0.67, 0.23, 0.19), 'east': (0.16, 0.36, 0.65)}
     style = np.select([relative < 0.015, abs(unit[:, 2]) < 0.5, relative < 0.28,
                        relative < 0.38, x < 14], [0, 1, 2, 3, 4], default=5)
     for i, (label, rgb) in enumerate(palette.items()):
@@ -164,6 +165,10 @@ def generate(refresh=False):
     v, f, starts, missing = assembly(refresh)
     stats = dict(cad_faces=len(starts), unmeshed_faces=missing, raw_triangles=len(f),
                  translation_m=OFFSET.tolist(), grid_m=0.006)
-    files = visual_files('RMUC2027', surface_meshes(v, f, stats))
+    def uv(points):
+        return np.c_[points[:, 0] / 28, 1 - points[:, 1] / (2*RIDGE)]
+
+    files = visual_files('RMUC2027', surface_meshes(v, f, stats),
+                         (atlas(), dict.fromkeys(['rmuc_base', 'rmuc_road', 'rmuc_deck'], uv)))
     files['collision.xml'] = collision(v, f, starts)
     return files, stats

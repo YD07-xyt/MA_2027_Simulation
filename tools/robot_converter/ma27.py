@@ -31,8 +31,22 @@ def wheel_frames(robot):
         frame = ET.SubElement(frames, 'frame', pos=origin.get('xyz'),
                               zaxis=' '.join(f'{a:.8g}' for a in axis))
         ET.SubElement(frame, 'geom', name=name, **{'class': 'support'})
-        ET.SubElement(frame, 'geom', {'class': 'tire'})
-        ET.SubElement(frame, 'geom', {'class': 'hub'})
+        # Empty supplier wheel meshes: illustrative rollers, never collision geoms.
+        for radius, width, material in [(.044, .012, 'graphite'), (.034, .014, 'aluminium'),
+                                        (.029, .015, 'graphite'), (.013, .017, 'aluminium')]:
+            ET.SubElement(frame, 'geom', {'class': 'visual', 'type': 'cylinder',
+                          'size': f'{radius} {width}', 'material': material})
+        for i in range(24):
+            theta = i * np.pi / 12
+            tangent = np.array([-np.sin(theta), np.cos(theta), 0]) * .006
+            center = np.array([.052*np.cos(theta), .052*np.sin(theta), .008 if i%2 else -.008])
+            ends = np.concatenate([center-tangent, center+tangent])
+            ET.SubElement(frame, 'geom', {'class': 'visual', 'type': 'capsule', 'size': '.008',
+                          'material': 'rubber', 'fromto': ' '.join(f'{v:.7f}' for v in ends)})
+            if i % 4 == 0:
+                ET.SubElement(frame, 'geom', {'class': 'visual', 'type': 'cylinder',
+                              'pos': f'{.021*np.cos(theta):.7f} {.021*np.sin(theta):.7f} .016',
+                              'size': '.0025 .0015', 'material': 'aluminium'})
     if len(frames) != 4 or names != {'fl', 'fr', 'rl', 'rr'}:
         raise ValueError('Expected one wheel per quadrant')
     ET.indent(frames)

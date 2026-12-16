@@ -49,9 +49,9 @@ RMUC 的碰撞层对大型平面先恢复轮廓，再沿法向向内挤出 16 mm
 
 ## 底盘：接触点提供驱动力
 
-![MA27 底盘近景，绿色条标记 +X，金色圆柱表示顶部净空测试包络](ma27.png)
+![MA27 底盘近景，橙红条标记 +X，轮组与传感器外壳为示意](ma27-detail.png)
 
-[底盘模型](../../src/ma_mujoco_sim/models/sentry.xml) 使用一个六自由度刚体。MA27 底盘主体的 6 万面网格只用于显示，碰撞使用 583 × 583 × 133 mm 的八边形棱柱。四个轮子的 STL 为空，因此圆柱轮胎和球形支点共用 [URDF 导出的轮心坐标](../../src/ma_mujoco_sim/models/robots/ma27/wheels.xml)，前后、左右间距均为 412.68 mm。支点由 MuJoCo 解算法向接触（`condim=1`），控制器提供切向力，避免球面滑动摩擦和驱动器互相抵消。
+[底盘模型](../../src/ma_mujoco_sim/models/sentry.xml) 使用一个六自由度刚体。MA27 底盘主体的 6 万面网格只用于显示，碰撞使用 583 × 583 × 133 mm 的八边形棱柱。四个轮子的 STL 为空，因此示意滚子轮和球形支点共用 [URDF 导出的轮心坐标](../../src/ma_mujoco_sim/models/robots/ma27/wheels.xml)，前后、左右间距均为 412.68 mm。支点由 MuJoCo 解算法向接触（`condim=1`），控制器提供切向力，避免球面滑动摩擦和驱动器互相抵消。详见[机械交付清单](mechanical-handoff.md)。
 
 [ContactDrive](../../src/ma_mujoco_sim/src/contact_drive.cpp) 只处理车体系下的速度指令、超时和切向力计算，不依赖 MuJoCo 或 ROS。[Simulation](../../src/ma_mujoco_sim/src/simulation.cpp) 从 `base_link` 读取质量，从 `fl`、`fr`、`rl`、`rr` 读取支点位置，筛选接触并转换坐标。更换模型时，四个支点需直接属于 `base_link`，原点与质心重合。
 

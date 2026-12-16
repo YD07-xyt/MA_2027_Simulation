@@ -1,0 +1,194 @@
+{
+  "spacing_m": 0.025,
+  "source_sha256": "a5ad3ede3b7674fc98f2e73b71717216383cb2b4b5dcdbe900c2038918bea8e0",
+  "unmeshed_faces": 4,
+  "cad_no_hit": 4,
+  "visual": {
+    "samples": 716796,
+    "missing": 0,
+    "p95_mm": 0.207,
+    "max_mm": 2415.718,
+    "over_limit": 298,
+    "limit_mm": 10.0
+  },
+  "collision": {
+    "samples": 716796,
+    "missing": 0,
+    "p95_mm": 0.001,
+    "max_mm": 3346.377,
+    "over_limit": 10494,
+    "limit_mm": 50.0
+  },
+  "tunnels": [
+    {
+      "center_xy": [
+        9.31,
+        2.75
+      ],
+      "samples": 555,
+      "cad_min_mm": 265.02,
+      "visual_min_mm": 265.02,
+      "visual": {
+        "samples": 555,
+        "missing": 0,
+        "p95_mm": 1.028,
+        "max_mm": 1.028,
+        "over_limit": 0,
+        "limit_mm": 5.0
+      },
+      "collision_min_mm": 265.02,
+      "collision": {
+        "samples": 555,
+        "missing": 0,
+        "p95_mm": 0.0,
+        "max_mm": 0.0,
+        "over_limit": 0,
+        "limit_mm": 5.0
+      }
+    },
+    {
+      "center_xy": [
+        18.69,
+        13.25
+      ],
+      "samples": 555,
+      "cad_min_mm": 265.85,
+      "visual_min_mm": 265.85,
+      "visual": {
+        "samples": 555,
+        "missing": 0,
+        "p95_mm": 0.128,
+        "max_mm": 0.426,
+        "over_limit": 0,
+        "limit_mm": 5.0
+      },
+      "collision_min_mm": 265.85,
+      "collision": {
+        "samples": 555,
+        "missing": 0,
+        "p95_mm": 0.0,
+        "max_mm": 0.0,
+        "over_limit": 0,
+        "limit_mm": 5.0
+      }
+    },
+    {
+      "center_xy": [
+        13.97,
+        1.06
+      ],
+      "samples": 555,
+      "cad_min_mm": 249.09,
+      "visual_min_mm": 250.09,
+      "visual": {
+        "samples": 555,
+        "missing": 0,
+        "p95_mm": 1.0,
+        "max_mm": 1.0,
+        "over_limit": 0,
+        "limit_mm": 5.0
+      },
+      "collision_min_mm": 249.09,
+      "collision": {
+        "samples": 555,
+        "missing": 0,
+        "p95_mm": 0.0,
+        "max_mm": 0.0,
+        "over_limit": 0,
+        "limit_mm": 5.0
+      }
+    },
+    {
+      "center_xy": [
+        14.03,
+        14.94
+      ],
+      "samples": 555,
+      "cad_min_mm": 249.09,
+      "visual_min_mm": 250.09,
+      "visual": {
+        "samples": 555,
+        "missing": 0,
+        "p95_mm": 1.0,
+        "max_mm": 1.0,
+        "over_limit": 0,
+        "limit_mm": 5.0
+      },
+      "collision_min_mm": 249.09,
+      "collision": {
+        "samples": 555,
+        "missing": 0,
+        "p95_mm": 0.0,
+        "max_mm": 0.0,
+        "over_limit": 0,
+        "limit_mm": 5.0
+      }
+    },
+    {
+      "center_xy": [
+        14.92,
+        2.04
+      ],
+      "samples": 555,
+      "cad_min_mm": 249.09,
+      "visual_min_mm": 249.09,
+      "visual": {
+        "samples": 555,
+        "missing": 0,
+        "p95_mm": 0.0,
+        "max_mm": 0.0,
+        "over_limit": 0,
+        "limit_mm": 5.0
+      },
+      "collision_min_mm": 249.09,
+      "collision": {
+        "samples": 555,
+        "missing": 0,
+        "p95_mm": 0.0,
+        "max_mm": 0.0,
+        "over_limit": 0,
+        "limit_mm": 5.0
+      }
+    },
+    {
+      "center_xy": [
+        13.08,
+        13.96
+      ],
+      "samples": 555,
+      "cad_min_mm": 249.09,
+      "visual_min_mm": 249.09,
+      "visual": {
+        "samples": 555,
+        "missing": 0,
+        "p95_mm": 0.0,
+        "max_mm": 0.0,
+        "over_limit": 0,
+        "limit_mm": 5.0
+      },
+      "collision_min_mm": 249.09,
+      "collision": {
+        "samples": 555,
+        "missing": 0,
+        "p95_mm": 0.0,
+        "max_mm": 0.0,
+        "over_limit": 0,
+        "limit_mm": 5.0
+      }
+    }
+  ],
+  "low_collision": {
+    "samples": 682155,
+    "missing": 0,
+    "p95_mm": 0.001,
+    "max_mm": 2563.001,
+    "over_limit": 2121,
+    "limit_mm": 50.0
+  },
+  "horizontal": {
+    "rays": 2517976,
+    "reference_hits": 932787,
+    "suspect": 1580
+  },
+  "failures": []
+}

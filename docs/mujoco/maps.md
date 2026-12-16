@@ -43,7 +43,9 @@ ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 map_scan:=true
 
 另开已加载工作区的终端，执行 `ros2 topic echo --once --qos-reliability best_effort /sim/map_scan`。这条扫描只反映静态可见表面。检查净空时还要对照第 3 组碰撞体与整车包络。[自动化测试](../../src/ma_mujoco_sim/test/physics.cpp)覆盖两侧主地面、RMUC 六处隧道顶板下表面和 RMUL 标识及隧道。
 
-![RMUC 场地、中央高地与两侧起伏路](rmuc2027.png)
+![RMUC 场地、中央高地与两侧起伏路](rmuc-finish.png)
+
+`surface.png` 和网格中的 UV 来自[场地外观生成器](../../tools/map_converter/field_finish.py)，标线仅作视图参照。全场偏差及射线覆盖率见[几何验收](geometry-audit.md)。
 
 ### RMUC 几何简化的适用范围
 

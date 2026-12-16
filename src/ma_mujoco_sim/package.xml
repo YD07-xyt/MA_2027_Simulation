@@ -12,6 +12,7 @@
   <depend>nav_msgs</depend>
   <depend>rosgraph_msgs</depend>
   <depend>sensor_msgs</depend>
+  <depend>livox_ros_driver2</depend>
   <depend>std_srvs</depend>
   <depend>libglfw3-dev</depend>
   <depend>libembree-dev</depend>

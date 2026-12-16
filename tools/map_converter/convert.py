@@ -11,7 +11,7 @@ def verify(name, dest):
     info = json.loads((dest / 'manifest.json').read_bytes())
     if info['world'] != name:
         raise ValueError('Manifest belongs to another world')
-    files = {p.name: p.read_bytes() for p in dest.iterdir() if p.suffix in ('.xml', '.msh')}
+    files = {p.name: p.read_bytes() for p in dest.iterdir() if p.suffix in ('.xml', '.msh', '.png')}
     if {k: hashlib.sha256(v).hexdigest() for k, v in files.items()} != info['sha256']:
         raise ValueError(f'{name}: packaged resources do not match manifest.json')
     measured = json.loads(manifest(name, files, info['source_sha256'], info['bounds_m']))

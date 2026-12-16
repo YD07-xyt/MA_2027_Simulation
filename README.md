@@ -1,6 +1,6 @@
 # MA_2027_Simulation
 
-RoboMaster 2027 哨兵导航仿真。在 **RMUL 2027 3V3**、**RMUC 2027** 和独立坡道场景中用 ROS 2 驱动全向底盘，查看 MuJoCo 接触、IMU 和真值轨迹。两张比赛地图支持基于 Embree 的静态场景扫描。Mid360 点云和自主导航闭环尚未接入。
+RoboMaster 2027 哨兵导航仿真。在 **RMUL 2027 3V3**、**RMUC 2027** 和独立坡道场景中用 ROS 2 驱动全向底盘，查看 MuJoCo 接触、IMU 和真值轨迹。两张比赛地图支持 Embree 平面扫描和 Mid360 静态场景点云。自主导航闭环尚未验收。
 
 ![RMUL 2027 的 STEP 视觉模型，MA27 底盘位于左上方红方出生区](docs/mujoco/rmul2027-cad.png)
 
@@ -10,14 +10,16 @@ RoboMaster 2027 哨兵导航仿真。在 **RMUL 2027 3V3**、**RMUC 2027** 和�
 
 ```bash
 source /opt/ros/humble/setup.bash
-sudo apt install build-essential cmake python3-pip python3-colcon-common-extensions libglfw3-dev libembree-dev ros-humble-ament-cmake-gtest
+sudo apt install build-essential cmake python3-pip python3-colcon-common-extensions libglfw3-dev libembree-dev ros-humble-ament-cmake-gtest ros-humble-rosidl-default-generators
 python3 -m pip install --target .cache/sdk --no-deps mujoco==3.3.7
-colcon build --packages-select ma_mujoco_sim --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
+colcon build --packages-up-to ma_mujoco_sim --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
 source install/setup.bash
 ros2 launch ma_mujoco_sim simulation.launch.py
 ```
 
-窗口左上角显示仿真时间和底盘坐标。绿色横条标记车头。鼠标左键拖动旋转，右键平移，滚轮缩放，Esc 退出。无显示器时追加 `headless:=true`。
+窗口左上角显示仿真时间和底盘坐标。橙红色横条标记车头。按 `F` 切换底盘跟随和全场视角，`C` 显示或隐藏第 3 组碰撞代理。鼠标左键拖动旋转，右键平移，滚轮缩放，Esc 退出。无显示器时追加 `headless:=true`。
+
+本仓库的 `livox_ros_driver2` 仅生成官方消息接口。已有同名完整驱动的工作区应只保留一份同名包；使用外部安装时先加载对应环境，构建加 `--packages-ignore livox_ros_driver2`。
 
 另开终端，加载相同的 ROS 环境后，沿场地负 Y 方向横移：
 
@@ -41,12 +43,12 @@ ros2 service call /sim/resume std_srvs/srv/Empty '{}'
 关闭原来的仿真窗口后执行：
 
 ```bash
-ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 map_scan:=true
+ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 mid360:=true map_scan:=true
 ```
 
-![RMUC 2027 在 MuJoCo 中的实测画面](docs/mujoco/rmuc2027.png)
+![RMUC 2027 实际运行画面，分区标线为示意](docs/mujoco/rmuc-finish.png)
 
-在已加载工作区环境的另一终端执行 `ros2 topic hz /sim/map_scan`。两张比赛地图均可开启 `map_scan`，以 10 Hz 发布 720 束平面扫描。场地资源随包提供，首次启动无需解析 STEP。RMUC 场地较大，本机启动约 11 秒。
+在已加载工作区环境的另一终端执行 `ros2 topic hz /livox/lidar`。RViz2 的 Fixed Frame 设为 `livox_frame`，添加 PointCloud2，选择 `/livox/points` 和 Best Effort。两张比赛地图均可独立开启 `map_scan` 或 `mid360`。场地资源随包提供，首次启动无需解析 STEP。RMUC 场地较大，本机启动约 11 秒。
 
 ## 进一步使用
 
@@ -54,3 +56,6 @@ ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 map_scan:=true
 - [ROS 2 接口](docs/mujoco/interfaces.md)：启动参数、坐标系、话题、服务及重置语义。
 - [验证与问题记录](docs/mujoco/validation.md)：复现地图转换、运行测试、定位常见问题。
 - [双地图资源管理](docs/mujoco/maps.md)：从 STEP 生成资源、离线检查、核对雷达与碰撞层。
+- [RMUC 全场验收](docs/mujoco/geometry-audit.md)：高度热力图、隧道净空、异常坐标与回归阈值。
+- [机械重导交付清单](docs/mujoco/mechanical-handoff.md)：可转发给机械负责人。
+- [Arena-1 参考与渲染方案](docs/mujoco/appearance.md)：材质、视角与实车资产的接入选择。

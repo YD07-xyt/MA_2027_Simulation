@@ -1,22 +1,150 @@
 <mujocoinclude>
   <frame pos="-0.20634 0.20634 0.01995" zaxis="-0.70710223 0.70711133 -3.5549718e-06">
     <geom name="rl" class="support" />
-    <geom class="tire" />
-    <geom class="hub" />
+    <geom class="visual" type="cylinder" size="0.044 0.012" material="graphite" />
+    <geom class="visual" type="cylinder" size="0.034 0.014" material="aluminium" />
+    <geom class="visual" type="cylinder" size="0.029 0.015" material="graphite" />
+    <geom class="visual" type="cylinder" size="0.013 0.017" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0520000 -0.0060000 -0.0080000 0.0520000 0.0060000 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="0.0210000 0.0000000 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0517811 0.0076630 0.0080000 0.0486752 0.0192541 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0480333 0.0208038 -0.0080000 0.0420333 0.0311962 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0410122 0.0325269 0.0080000 0.0325269 0.0410122 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0311962 0.0420333 -0.0080000 0.0208038 0.0480333 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="0.0105000 0.0181865 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0192541 0.0486752 0.0080000 0.0076630 0.0517811 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0060000 0.0520000 -0.0080000 -0.0060000 0.0520000 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0076630 0.0517811 0.0080000 -0.0192541 0.0486752 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0208038 0.0480333 -0.0080000 -0.0311962 0.0420333 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="-0.0105000 0.0181865 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0325269 0.0410122 0.0080000 -0.0410122 0.0325269 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0420333 0.0311962 -0.0080000 -0.0480333 0.0208038 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0486752 0.0192541 0.0080000 -0.0517811 0.0076630 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0520000 0.0060000 -0.0080000 -0.0520000 -0.0060000 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="-0.0210000 0.0000000 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0517811 -0.0076630 0.0080000 -0.0486752 -0.0192541 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0480333 -0.0208038 -0.0080000 -0.0420333 -0.0311962 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0410122 -0.0325269 0.0080000 -0.0325269 -0.0410122 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0311962 -0.0420333 -0.0080000 -0.0208038 -0.0480333 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="-0.0105000 -0.0181865 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0192541 -0.0486752 0.0080000 -0.0076630 -0.0517811 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0060000 -0.0520000 -0.0080000 0.0060000 -0.0520000 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0076630 -0.0517811 0.0080000 0.0192541 -0.0486752 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0208038 -0.0480333 -0.0080000 0.0311962 -0.0420333 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="0.0105000 -0.0181865 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0325269 -0.0410122 0.0080000 0.0410122 -0.0325269 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0420333 -0.0311962 -0.0080000 0.0480333 -0.0208038 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0486752 -0.0192541 0.0080000 0.0517811 -0.0076630 0.0080000" />
   </frame>
   <frame pos="0.20634 0.20634 0.01995" zaxis="0.70710354 0.70711002 -3.5549718e-06">
     <geom name="fl" class="support" />
-    <geom class="tire" />
-    <geom class="hub" />
+    <geom class="visual" type="cylinder" size="0.044 0.012" material="graphite" />
+    <geom class="visual" type="cylinder" size="0.034 0.014" material="aluminium" />
+    <geom class="visual" type="cylinder" size="0.029 0.015" material="graphite" />
+    <geom class="visual" type="cylinder" size="0.013 0.017" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0520000 -0.0060000 -0.0080000 0.0520000 0.0060000 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="0.0210000 0.0000000 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0517811 0.0076630 0.0080000 0.0486752 0.0192541 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0480333 0.0208038 -0.0080000 0.0420333 0.0311962 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0410122 0.0325269 0.0080000 0.0325269 0.0410122 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0311962 0.0420333 -0.0080000 0.0208038 0.0480333 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="0.0105000 0.0181865 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0192541 0.0486752 0.0080000 0.0076630 0.0517811 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0060000 0.0520000 -0.0080000 -0.0060000 0.0520000 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0076630 0.0517811 0.0080000 -0.0192541 0.0486752 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0208038 0.0480333 -0.0080000 -0.0311962 0.0420333 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="-0.0105000 0.0181865 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0325269 0.0410122 0.0080000 -0.0410122 0.0325269 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0420333 0.0311962 -0.0080000 -0.0480333 0.0208038 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0486752 0.0192541 0.0080000 -0.0517811 0.0076630 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0520000 0.0060000 -0.0080000 -0.0520000 -0.0060000 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="-0.0210000 0.0000000 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0517811 -0.0076630 0.0080000 -0.0486752 -0.0192541 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0480333 -0.0208038 -0.0080000 -0.0420333 -0.0311962 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0410122 -0.0325269 0.0080000 -0.0325269 -0.0410122 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0311962 -0.0420333 -0.0080000 -0.0208038 -0.0480333 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="-0.0105000 -0.0181865 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0192541 -0.0486752 0.0080000 -0.0076630 -0.0517811 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0060000 -0.0520000 -0.0080000 0.0060000 -0.0520000 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0076630 -0.0517811 0.0080000 0.0192541 -0.0486752 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0208038 -0.0480333 -0.0080000 0.0311962 -0.0420333 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="0.0105000 -0.0181865 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0325269 -0.0410122 0.0080000 0.0410122 -0.0325269 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0420333 -0.0311962 -0.0080000 0.0480333 -0.0208038 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0486752 -0.0192541 0.0080000 0.0517811 -0.0076630 0.0080000" />
   </frame>
   <frame pos="0.20634 -0.20634 0.01995" zaxis="0.70710743 -0.70710614 -3.5549718e-06">
     <geom name="fr" class="support" />
-    <geom class="tire" />
-    <geom class="hub" />
+    <geom class="visual" type="cylinder" size="0.044 0.012" material="graphite" />
+    <geom class="visual" type="cylinder" size="0.034 0.014" material="aluminium" />
+    <geom class="visual" type="cylinder" size="0.029 0.015" material="graphite" />
+    <geom class="visual" type="cylinder" size="0.013 0.017" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0520000 -0.0060000 -0.0080000 0.0520000 0.0060000 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="0.0210000 0.0000000 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0517811 0.0076630 0.0080000 0.0486752 0.0192541 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0480333 0.0208038 -0.0080000 0.0420333 0.0311962 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0410122 0.0325269 0.0080000 0.0325269 0.0410122 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0311962 0.0420333 -0.0080000 0.0208038 0.0480333 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="0.0105000 0.0181865 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0192541 0.0486752 0.0080000 0.0076630 0.0517811 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0060000 0.0520000 -0.0080000 -0.0060000 0.0520000 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0076630 0.0517811 0.0080000 -0.0192541 0.0486752 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0208038 0.0480333 -0.0080000 -0.0311962 0.0420333 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="-0.0105000 0.0181865 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0325269 0.0410122 0.0080000 -0.0410122 0.0325269 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0420333 0.0311962 -0.0080000 -0.0480333 0.0208038 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0486752 0.0192541 0.0080000 -0.0517811 0.0076630 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0520000 0.0060000 -0.0080000 -0.0520000 -0.0060000 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="-0.0210000 0.0000000 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0517811 -0.0076630 0.0080000 -0.0486752 -0.0192541 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0480333 -0.0208038 -0.0080000 -0.0420333 -0.0311962 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0410122 -0.0325269 0.0080000 -0.0325269 -0.0410122 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0311962 -0.0420333 -0.0080000 -0.0208038 -0.0480333 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="-0.0105000 -0.0181865 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0192541 -0.0486752 0.0080000 -0.0076630 -0.0517811 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0060000 -0.0520000 -0.0080000 0.0060000 -0.0520000 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0076630 -0.0517811 0.0080000 0.0192541 -0.0486752 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0208038 -0.0480333 -0.0080000 0.0311962 -0.0420333 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="0.0105000 -0.0181865 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0325269 -0.0410122 0.0080000 0.0410122 -0.0325269 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0420333 -0.0311962 -0.0080000 0.0480333 -0.0208038 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0486752 -0.0192541 0.0080000 0.0517811 -0.0076630 0.0080000" />
   </frame>
   <frame pos="-0.20634 -0.20634 0.01995" zaxis="-0.70710873 -0.70710483 -3.5549718e-06">
     <geom name="rr" class="support" />
-    <geom class="tire" />
-    <geom class="hub" />
+    <geom class="visual" type="cylinder" size="0.044 0.012" material="graphite" />
+    <geom class="visual" type="cylinder" size="0.034 0.014" material="aluminium" />
+    <geom class="visual" type="cylinder" size="0.029 0.015" material="graphite" />
+    <geom class="visual" type="cylinder" size="0.013 0.017" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0520000 -0.0060000 -0.0080000 0.0520000 0.0060000 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="0.0210000 0.0000000 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0517811 0.0076630 0.0080000 0.0486752 0.0192541 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0480333 0.0208038 -0.0080000 0.0420333 0.0311962 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0410122 0.0325269 0.0080000 0.0325269 0.0410122 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0311962 0.0420333 -0.0080000 0.0208038 0.0480333 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="0.0105000 0.0181865 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0192541 0.0486752 0.0080000 0.0076630 0.0517811 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0060000 0.0520000 -0.0080000 -0.0060000 0.0520000 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0076630 0.0517811 0.0080000 -0.0192541 0.0486752 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0208038 0.0480333 -0.0080000 -0.0311962 0.0420333 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="-0.0105000 0.0181865 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0325269 0.0410122 0.0080000 -0.0410122 0.0325269 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0420333 0.0311962 -0.0080000 -0.0480333 0.0208038 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0486752 0.0192541 0.0080000 -0.0517811 0.0076630 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0520000 0.0060000 -0.0080000 -0.0520000 -0.0060000 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="-0.0210000 0.0000000 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0517811 -0.0076630 0.0080000 -0.0486752 -0.0192541 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0480333 -0.0208038 -0.0080000 -0.0420333 -0.0311962 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0410122 -0.0325269 0.0080000 -0.0325269 -0.0410122 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0311962 -0.0420333 -0.0080000 -0.0208038 -0.0480333 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="-0.0105000 -0.0181865 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0192541 -0.0486752 0.0080000 -0.0076630 -0.0517811 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="-0.0060000 -0.0520000 -0.0080000 0.0060000 -0.0520000 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0076630 -0.0517811 0.0080000 0.0192541 -0.0486752 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0208038 -0.0480333 -0.0080000 0.0311962 -0.0420333 -0.0080000" />
+    <geom class="visual" type="cylinder" pos="0.0105000 -0.0181865 .016" size=".0025 .0015" material="aluminium" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0325269 -0.0410122 0.0080000 0.0410122 -0.0325269 0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0420333 -0.0311962 -0.0080000 0.0480333 -0.0208038 -0.0080000" />
+    <geom class="visual" type="capsule" size=".008" material="rubber" fromto="0.0486752 -0.0192541 0.0080000 0.0517811 -0.0076630 0.0080000" />
   </frame>
 </mujocoinclude>
