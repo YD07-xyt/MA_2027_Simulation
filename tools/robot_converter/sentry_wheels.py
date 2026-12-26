@@ -20,16 +20,15 @@ def wheels():
         for fraction, width, material in [(.74, .38, 'rubber'), (.58, .44, 'alloy'), (.23, .51, 'dark')]:
             yield (f'    <geom class="visual" type="cylinder" material="{material}" '
                    f'size="{fraction*RADIUS:.6f} {width*WIDTH:.6f}"/>')
-        pitch = 360 / ROLLERS
-        yield f'    <replicate count="{ROLLERS // 2}" euler="0 0 {2*pitch}">'
-        for i in range(2):
+        # Expand here: MJCF replicate can validate the full spawn keyframe
+        # while only the free base and the first wheel joint exist (nq=8).
+        for i in range(ROLLERS):
             a = i * 2 * pi / ROLLERS
             x, y = .86 * RADIUS * cos(a), .86 * RADIUS * sin(a)
             dx, dy = -.1 * RADIUS * sin(a), .1 * RADIUS * cos(a)
-            z = (.25 if i else -.25) * WIDTH
-            yield (f'      <geom class="visual" type="capsule" size="{.14*RADIUS:.6f}" material="rubber" '
+            z = (.25 if i % 2 else -.25) * WIDTH
+            yield (f'    <geom class="visual" type="capsule" size="{.14*RADIUS:.6f}" material="rubber" '
                    f'fromto="{x-dx:.6f} {y-dy:.6f} {z} {x+dx:.6f} {y+dy:.6f} {z}"/>')
-        yield '    </replicate>'
         yield '    <geom class="visual" type="cylinder" material="accent" pos="0.021 0 0.016" size="0.004 0.002"/>'
         yield '  </body>'
     yield '</mujocoinclude>'

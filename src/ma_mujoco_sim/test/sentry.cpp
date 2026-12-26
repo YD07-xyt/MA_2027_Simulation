@@ -17,6 +17,23 @@ double azimuth(const Simulation & sim, const char * name) {
   return std::atan2(rotation[3], rotation[0]);
 }
 
+TEST(Sentry, RmucSpawnLoadsAndResetsCompleteAssembly) {
+  Simulation sim(MODELS "/RMUC2027_sentry.xml");
+  ASSERT_NE(sim.sentry(), nullptr);
+  ASSERT_EQ(sim.model()->nq, 18);
+  ASSERT_GE(mj_name2id(sim.model(), mjOBJ_KEY, "spawn"), 0);
+  for (int pass = 0; pass < 2; ++pass) {
+    if (pass) {
+      sim.data()->qpos[0] += 1.;
+      sim.reset();
+    }
+    EXPECT_DOUBLE_EQ(sim.data()->qpos[0], 3.21);
+    EXPECT_DOUBLE_EQ(sim.data()->qpos[1], 9.6);
+    EXPECT_DOUBLE_EQ(sim.data()->qpos[2], .31);
+    EXPECT_NEAR(sim.sentry()->foldRatio(), 0., 1e-8);
+  }
+}
+
 TEST(Sentry, LimitsAndExtrinsics) {
   SentryConfig cfg;
   cfg.duration = 0;
