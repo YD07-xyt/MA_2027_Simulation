@@ -5,6 +5,10 @@ import os
 import signal
 import subprocess
 import time
+from pathlib import Path
+
+import yaml
+from ament_index_python.packages import get_package_share_directory
 
 import rclpy
 from geometry_msgs.msg import Twist
@@ -17,7 +21,10 @@ from std_srvs.srv import Empty
 from tf2_msgs.msg import TFMessage
 
 
-def check(node, process):
+ROBOTS = ('red1', 'red2', 'red3', 'blue1', 'blue2', 'blue3')
+
+
+def check(node, process, args):
     last = {}
     topics = {
         '/livox/lidar': CustomMsg, '/livox/points': PointCloud2,
@@ -25,6 +32,8 @@ def check(node, process):
         '/joint_states': JointState, '/gimbal/fold_state': Float64,
         '/tf': TFMessage, '/sim/ground_truth/odom': Odometry,
     }
+    team_topics = {name: f'/sim/robots/{name}/odom' for name in ROBOTS}
+    topics.update({topic: Odometry for topic in team_topics.values()})
     for topic, kind in topics.items():
         def receive(msg, key=topic):
             last[key] = msg
@@ -69,6 +78,16 @@ def check(node, process):
     for topic in ('/livox/points', '/livox/lidar/pointcloud'):
         assert last[topic].width > 0 and last[topic].header.frame_id == 'livox_frame'
     assert last['/livox/lidar'].point_num > 0
+
+    def xy(msg):
+        p = msg.pose.pose.position
+        return p.x, p.y
+
+    for name, topic in team_topics.items():
+        assert last[topic].child_frame_id == f'{name}/base_link'
+        assert last[topic].header.frame_id == 'map'
+    assert math.dist(xy(last[team_topics[args.nav_robot]]), xy(odom())) < .05
+    assert all('peer' not in child for child in parents)
     print('ROS endpoints, clouds, IMU and TF OK', flush=True)
 
     send('/chassis/spin_speed', 5.0)
@@ -86,7 +105,8 @@ def check(node, process):
         tick = clock()
         wait(lambda: clock() > tick, 'moving odometry')
     position = odom().pose.pose.position
-    assert position.x > initial.x + .15 and abs(position.y-initial.y) < .12
+    sign = -1 if args.nav_robot.startswith('blue') else 1
+    assert sign * (position.x - initial.x) > .15 and abs(position.y-initial.y) < .12
     assert joints()['big_yaw_joint'] < offset - 2.5
     gyro = last['/livox/imu'].angular_velocity
     assert math.hypot(gyro.x, gyro.y, gyro.z) < .8
@@ -118,10 +138,42 @@ def check(node, process):
     wait(lambda: abs(joints()['big_yaw_joint']) < .02 and clock() < 2, 'initial state')
     print('Independent axes, folding and reset OK', flush=True)
 
+    config = Path(get_package_share_directory('ma_mujoco_sim')) / 'config' / 'teams.yaml'
+    patrol = yaml.safe_load(config.read_text())['ma_mujoco_sim']['ros__parameters']['patrol']
+    routes = patrol[args.world]
+    pending = {name: list(zip(path[4::2], path[5::2])) + [path[:2]]
+               for name, path in routes.items() if name != args.nav_robot}
+    moved = set()
+
+    def progress():
+        for name, topic in team_topics.items():
+            msg = last[topic]
+            stamp = msg.header.stamp
+            if abs(stamp.sec + stamp.nanosec * 1e-9 - clock()) > .25:
+                continue
+            pos = xy(msg)
+            displacement = math.dist(pos, routes[name][:2])
+            if name == args.nav_robot:
+                assert displacement < .08, (name, pos)
+                continue
+            if displacement > .25:
+                moved.add(name)
+            if pending[name] and math.dist(pos, pending[name][0]) < patrol['arrival'] + .06:
+                pending[name].pop(0)
+        if clock() > 35:
+            raise AssertionError(f'Patrol stalled: moved={moved}, remaining={pending}')
+        return len(moved) == 5 and (not args.patrol_loop or not any(pending.values()))
+
+    wait(progress, 'five independent patrols', 240)
+    print(f'3v3 OK, NAV={args.nav_robot}, patrols={sorted(moved)}, full loop={args.patrol_loop}',
+          flush=True)
+
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--world', choices=['RMUL2027', 'RMUC2027'], default='RMUL2027')
+    parser.add_argument('--nav-robot', choices=ROBOTS, default='red1')
+    parser.add_argument('--patrol-loop', action='store_true', help='Check every target and return to spawn')
     parser.add_argument('--domain', type=int, default=87)
     args = parser.parse_args()
     os.environ.update(ROS_DOMAIN_ID=str(args.domain), ROS_LOCALHOST_ONLY='1')
@@ -129,9 +181,9 @@ def main():
     node = rclpy.create_node('sentry_probe')
     process = subprocess.Popen(['ros2', 'launch', 'ma_mujoco_sim', 'simulation.launch.py',
                                 'world:=' + args.world, 'robot:=sentry', 'headless:=true',
-                                'mid360:=true'], start_new_session=True)
+                                'teams:=true', 'nav_robot:=' + args.nav_robot, 'mid360:=true'], start_new_session=True)
     try:
-        check(node, process)
+        check(node, process, args)
     finally:
         if process.poll() is None:
             os.killpg(process.pid, signal.SIGINT)

@@ -6,14 +6,28 @@
 #include <array>
 #include <memory>
 #include <string>
+#include <vector>
 
 enum class Appearance { Original, Cad, Realistic };
+
+struct TeamConfig {
+  struct Route {
+    std::string name;
+    std::vector<double> path;  // spawn x,y,z,yaw followed by x,y waypoints
+  };
+  std::array<Route, 6> slots;  // slot zero owns navigation
+  double speed{.7}, arrival{.12}, wait{.45}, stop_distance{.95};
+  void validate() const;
+};
 
 class Simulation {
  public:
   explicit Simulation(const std::string & file, Appearance appearance = Appearance::Original,
-                      const SentryConfig * config = nullptr);
-  Sentry * sentry() const { return sentry_.get(); }
+                      const SentryConfig * config = nullptr, const TeamConfig * team = nullptr);
+  Sentry * sentry() const { return vehicles_.front().arm.get(); }
+  size_t robotCount() const { return vehicles_.size(); }
+  const std::string & robotName(size_t slot = 0) const { return team_.slots.at(slot).name; }
+  int baseBody(size_t slot = 0) const { return vehicles_.at(slot).base; }
   void reset();
   void step();
   void command(Command target);
@@ -23,16 +37,24 @@ class Simulation {
   double extensionTarget() const { return target_; }  // fraction of travel
   const mjModel * model() const { return model_.get(); }
   mjData * data() const { return data_.get(); }
-  std::array<double, 6> velocity() const;  // angular, linear; both in base_link
+  std::array<double, 6> velocity(size_t slot = 0) const;
 
  private:
-  void applyContactForces();
+  struct Vehicle {
+    int base{};
+    std::array<int, 4> wheels{};
+    ContactDrive drive;
+    std::unique_ptr<Sentry> arm;
+    size_t waypoint{4};
+    double depart{};
+  };
+  void patrol(size_t slot);
+  void applyContactForces(size_t slot);
   void applyExtension();
   std::unique_ptr<mjModel, decltype(&mj_deleteModel)> model_{nullptr, mj_deleteModel};
   std::unique_ptr<mjData, decltype(&mj_deleteData)> data_{nullptr, mj_deleteData};
-  int base_, slide_, actuator_;
+  int slide_, actuator_;
   double target_{};
-  std::array<int, 4> wheels_;
-  ContactDrive drive_;
-  std::unique_ptr<Sentry> sentry_;
+  TeamConfig team_;
+  std::vector<Vehicle> vehicles_;
 };

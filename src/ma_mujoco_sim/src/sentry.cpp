@@ -50,28 +50,30 @@ void SentryConfig::validate() const {
 }
 
 Sentry::Axis Sentry::axis(const char * name) const {
-  const int j = id(m_, mjOBJ_JOINT, name);
+  const int j = id(m_, mjOBJ_JOINT, (prefix_+name).c_str());
   return {m_->jnt_qposadr[j], m_->jnt_dofadr[j]};
 }
 
-Sentry::Sentry(mjModel * m, mjData * d, const SentryConfig & cfg)
-    : m_(m), d_(d), cfg_(cfg), base_(id(m, mjOBJ_BODY, "base_link")),
-      big_body_(id(m, mjOBJ_BODY, "big_yaw_link")), big_(axis("big_yaw_joint")),
+Sentry::Sentry(mjModel * m, mjData * d, const SentryConfig & cfg, const std::string & prefix)
+    : m_(m), d_(d), cfg_(cfg), prefix_(prefix),
+      base_(id(m, mjOBJ_BODY, (prefix+"base_link").c_str())),
+      big_body_(id(m, mjOBJ_BODY, (prefix+"big_yaw_link").c_str())), big_(axis("big_yaw_joint")),
       small_(axis("small_yaw_joint")), fold_(axis("fold_joint")), pitch_(axis("pitch_joint")),
       follower_(axis("follower_joint")), locator_(axis("locator_joint")), coupler_(axis("coupler_joint")) {
   cfg.validate();
   const char * names[] = {"fl", "fr", "rl", "rr"};
   for (int i = 0; i < 4; ++i) {
-    support_[i] = id(m, mjOBJ_GEOM, names[i]);
+    support_[i] = id(m, mjOBJ_GEOM, (prefix+names[i]).c_str());
     wheel_[i] = axis(("wheel_" + std::string(names[i]) + "_joint").c_str());
   }
   auto range = [&](const char * name, const SentryConfig::Pair & limits) {
-    std::copy_n(limits.begin(), 2, m->jnt_range + 2*id(m, mjOBJ_JOINT, name));
+    std::copy_n(limits.begin(), 2, m->jnt_range + 2*id(m, mjOBJ_JOINT, (prefix+name).c_str()));
   };
   range("small_yaw_joint", cfg.small);
   range("fold_joint", cfg.stroke);
   range("pitch_joint", {cfg.stroke[0]+cfg.pitch[0], cfg.stroke[1]+cfg.pitch[1]});
-  const int l = id(m, mjOBJ_SITE, "livox_frame"), i = id(m, mjOBJ_SITE, "imu_frame");
+  const int l = id(m, mjOBJ_SITE, (prefix+"livox_frame").c_str());
+  const int i = id(m, mjOBJ_SITE, (prefix+"imu_frame").c_str());
   auto * q = m->site_quat + 4*l;
   mju_copy3(m->site_pos + 3*l, cfg.lidar_xyz.data());
   rpy(q, cfg.lidar_rpy);

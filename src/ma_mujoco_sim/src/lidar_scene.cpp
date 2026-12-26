@@ -6,7 +6,8 @@
 #include <stdexcept>
 #include <string_view>
 
-LidarScene::LidarScene(const mjModel * m, const mjData * d, int sensor_site, int local_body) {
+LidarScene::LidarScene(const mjModel * m, const mjData * d, int sensor_site, int local_body)
+    : model_(m), data_(d) {
   if (local_body >= m->nbody || (local_body >= 0 && sensor_site < 0))
     throw std::invalid_argument("Invalid optical mask body");
   if (sensor_site >= m->nsite) throw std::invalid_argument("Invalid sensor site");
@@ -17,6 +18,13 @@ LidarScene::LidarScene(const mjModel * m, const mjData * d, int sensor_site, int
   if (sensor_site >= 0) {
     for (int i = m->body_geomadr[body]; i < m->body_geomadr[body] + m->body_geomnum[body]; ++i)
       if (m->geom_group[i] == 5) optical_group = 5;
+  }
+  if (sensor_site < 0 && mj_name2id(m, mjOBJ_BODY, "peer1_base_link") >= 0) {
+    const int own = mj_name2id(m, mjOBJ_BODY, "base_link");
+    for (int g = 0; g < m->ngeom; ++g) {
+      const int root = m->body_rootid[m->geom_bodyid[g]];
+      if (root > 0 && root != own && m->geom_group[g] == 4) peer_geoms_.push_back(g);
+    }
   }
   device_.reset(rtcNewDevice(nullptr));
   if (!device_) throw std::runtime_error("Cannot initialize Embree");
@@ -106,6 +114,25 @@ std::vector<float> LidarScene::ranges(const std::vector<Ray> & rays, float max_r
       const double t = mju_rayGeom(box.pos.data(), box.rotation.data(), box.size.data(),
                                    rays[i].origin.data(), dir.data(), mjGEOM_BOX);
       if (t >= min_range && t < max_range && t < result[i]) result[i] = t;
+    }
+  }
+  // Query the moving collision envelopes at this physics tick. Reject misses
+  // against each bounding sphere before doing an exact primitive intersection.
+  for (int g : peer_geoms_) {
+    const double * center = data_->geom_xpos + 3*g;
+    const double radius = model_->geom_rbound[g];
+    for (size_t i = 0; i < rays.size(); ++i) {
+      const auto & ray = batch[i].ray;
+      const double dir[] = {ray.dir_x, ray.dir_y, ray.dir_z};
+      const auto * origin = rays[i].origin.data();
+      double delta[3];
+      mju_sub3(delta, center, origin);
+      const double along = mju_dot3(delta, dir);
+      if (along + radius < min_range || along - radius > ray.tfar ||
+          mju_dot3(delta, delta) - along*along > radius*radius) continue;
+      const double hit = mju_rayGeom(center, data_->geom_xmat + 9*g, model_->geom_size + 3*g,
+                                     origin, dir, model_->geom_type[g]);
+      if (hit >= min_range && hit < max_range && hit < result[i]) result[i] = hit;
     }
   }
   return result;

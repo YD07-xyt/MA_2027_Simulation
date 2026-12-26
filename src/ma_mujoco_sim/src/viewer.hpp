@@ -23,6 +23,7 @@ class Viewer {
   bool toggle_extension_{};
   bool captured_{}, lost_focus_{}, braking_{}, help_{};
   bool radar_view_{};
+  bool show_names_{true};
   double radar_distance_{.42};
   struct Presses {
     bool manual{}, escape{}, spin{}, follow{}, center{}, brake{};

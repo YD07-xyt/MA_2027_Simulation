@@ -24,6 +24,10 @@ class LidarScene {
     std::array<double, 9> rotation;
   };
   std::vector<Box> terrain_;
+  // The world scene reads live peer poses. Simulation owns both objects.
+  const mjModel * model_;
+  const mjData * data_;
+  std::vector<int> peer_geoms_;
   std::unique_ptr<RTCDeviceTy, decltype(&rtcReleaseDevice)> device_{nullptr, rtcReleaseDevice};
   std::unique_ptr<RTCSceneTy, decltype(&rtcReleaseScene)> scene_{nullptr, rtcReleaseScene};
 };

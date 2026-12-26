@@ -1,0 +1,23 @@
+ma_mujoco_sim:
+  ros__parameters:
+    patrol:
+      speed: 0.70          # m/s
+      arrival: 0.12        # waypoint acceptance radius in metres
+      wait: 0.45           # simulation seconds at each waypoint
+      stop_distance: 0.95  # centre distance in metres, front corridor only
+      # [spawn x, y, z, yaw (rad), target1 x, y, ...]. Return to spawn after last point.
+      # The selected navigation robot uses only the first four entries.
+      RMUL2027:
+        red1:  [1.25, 6.75, 0.135, 0.0, 1.25, 4.55]
+        red2:  [1.25, 3.40, 0.135, 0.0, 1.25, 1.65, 5.10, 1.65, 1.25, 1.65]
+        red3:  [5.30, 6.70, 0.135, 0.0, 5.30, 3.20]
+        blue1: [10.75, 1.25, 0.135, 3.14159265, 10.75, 3.45]
+        blue2: [10.75, 4.60, 0.135, 3.14159265, 10.75, 6.35, 6.90, 6.35, 10.75, 6.35]
+        blue3: [6.70, 1.30, 0.135, 3.14159265, 6.70, 4.80]
+      RMUC2027:
+        red1:  [3.21, 9.60, 0.310, 0.0, 8.25, 9.85]
+        red2:  [1.80, 5.70, 0.295, 0.0, 8.30, 5.80]
+        red3:  [4.40, 8.45, 0.345, 0.0, 4.40, 6.95]
+        blue1: [24.79, 6.40, 0.310, 3.14159265, 19.75, 6.15]
+        blue2: [26.20, 10.30, 0.295, 3.14159265, 19.70, 10.20]
+        blue3: [23.60, 7.55, 0.345, 3.14159265, 23.60, 9.05]

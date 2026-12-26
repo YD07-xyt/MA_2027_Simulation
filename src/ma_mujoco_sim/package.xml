@@ -6,6 +6,7 @@
   <maintainer email="YD07-xyt@users.noreply.github.com">YD07-xyt</maintainer>
   <license>MIT</license>
   <buildtool_depend>ament_cmake</buildtool_depend>
+  <build_depend>python3</build_depend>
   <depend>ament_index_cpp</depend>
   <depend>rclcpp</depend>
   <depend>geometry_msgs</depend>
@@ -23,5 +24,7 @@
   <exec_depend>ros2launch</exec_depend>
   <test_depend>ament_cmake_gtest</test_depend>
   <test_depend>rclpy</test_depend>
+  <test_depend>python3-yaml</test_depend>
+  <test_depend>ament_index_python</test_depend>
   <export><build_type>ament_cmake</build_type></export>
 </package>

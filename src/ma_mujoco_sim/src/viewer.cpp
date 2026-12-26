@@ -37,6 +37,7 @@ Viewer::Viewer(const mjModel * model) : model_(model) {
       if (v->captured_) v->keys_.escape = true;
       else glfwSetWindowShouldClose(win, GLFW_TRUE);
     }
+    if (key == GLFW_KEY_N) v->show_names_ = !v->show_names_;
     if (key == GLFW_KEY_H) v->help_ = !v->help_;
     if (key == GLFW_KEY_L && mj_name2id(v->model_, mjOBJ_MESH, "mid360_dome") >= 0)
       v->radar_view_ = !v->radar_view_;
@@ -173,10 +174,21 @@ bool Viewer::draw(Simulation & sim, bool paused) {
     }
   }
   mjv_updateScene(sim.model(), sim.data(), &options_, nullptr, active, mjCAT_ALL, &scene_);
+  if (show_names_ && sim.robotCount() > 1 && !radar_view_) {
+    for (size_t slot = 0; slot < sim.robotCount() && scene_.ngeom < scene_.maxgeom; ++slot) {
+      if (!slot && camera_.type == mjCAMERA_TRACKING) continue;
+      const auto * p = sim.data()->xpos + 3 * sim.baseBody(slot);
+      const double pos[] = {p[0], p[1], p[2] + .45};
+      auto & label = scene_.geoms[scene_.ngeom++];
+      mjv_initGeom(&label, mjGEOM_LABEL, nullptr, pos, nullptr, nullptr);
+      std::snprintf(label.label, sizeof(label.label), "%s%s", slot ? "" : "NAV ", sim.robotName(slot).c_str());
+    }
+  }
   mjr_render(viewport, &scene_, &context_);
   char status[144];
-  std::snprintf(status, sizeof(status), "%s   %.2f s     x %.2f   y %.2f   z %.3f m",
-                 paused ? "PAUSED" : "RUN", sim.data()->time, sim.data()->qpos[0],
+  std::snprintf(status, sizeof(status), "%s%s%s   %.2f s     x %.2f   y %.2f   z %.3f m",
+                 paused ? "PAUSED" : "RUN", sim.robotCount() > 1 ? "  3v3 NAV " : "",
+                 sim.robotName().c_str(), sim.data()->time, sim.data()->qpos[0],
                  sim.data()->qpos[1], sim.data()->qpos[2]);
   char lift[128];
   if (auto * arm = sim.sentry())
@@ -203,8 +215,8 @@ bool Viewer::draw(Simulation & sim, bool paused) {
       mjr_overlay(mjFONT_NORMAL, mjGRID_BOTTOMRIGHT, viewport, "Mid-360 | L back", "", &context_);
     if (help_)
       mjr_overlay(mjFONT_NORMAL, mjGRID_TOPRIGHT, viewport,
-                  "M\nWASD / Shift\nQ E\nG / X\nSpace\nMouse X / Y\nRMB + X\nR / T\nF / Wheel\nL\nEsc",
-                  "Take / release\nMove / fast\nTurn base\nSpin / follow\nBrake\nBig yaw / pitch\nSmall yaw\nCenter / fold\nView / zoom\nMid-360\nRelease / exit",
+                  "M\nWASD / Shift\nQ E\nG / X\nSpace\nMouse X / Y\nRMB + X\nR / T\nF / Wheel\nL\nN\nEsc",
+                  "Take / release\nMove / fast\nTurn base\nSpin / follow\nBrake\nBig yaw / pitch\nSmall yaw\nCenter / fold\nView / zoom\nMid-360\n3v3 names\nRelease / exit",
                   &context_);
   }
   glfwSwapBuffers(window_);

@@ -1,6 +1,6 @@
 # MA_2027_Simulation
 
-RoboMaster 2027 哨兵导航仿真。在 **RMUL 2027 3V3**、**RMUC 2027** 和独立坡道场景中用 ROS 2 驱动全向底盘，查看 MuJoCo 接触、IMU 和真值轨迹。两张比赛地图支持 Embree 平面扫描和 Mid360 静态场景点云。自主导航闭环尚未验收。
+RoboMaster 2027 哨兵导航仿真。在 **RMUL 2027 3V3**、**RMUC 2027** 和独立坡道场景中用 ROS 2 驱动全向底盘，查看 MuJoCo 接触、IMU 和真值轨迹。两张比赛地图支持平面扫描和 Mid-360 点云，包含巡逻车的动态遮挡。自主导航闭环尚未验收。
 
 ![RMUL 2027 的 STEP 视觉模型，MA27 底盘位于左上方红方出生区](docs/mujoco/rmul2027-cad.png)
 
@@ -11,8 +11,10 @@ RoboMaster 2027 哨兵导航仿真。在 **RMUL 2027 3V3**、**RMUC 2027** 和�
 **[启动、键鼠操作、ROS 2 控制示例、标定与验收](docs/mujoco/sentry.md)**。点击仿真窗口后按 M 接管，WASD 移动，鼠标控制大 yaw 和俯仰，按住右键横移控制小 yaw。G 切换小陀螺，空格制动，T 折叠，L 查看雷达，H 查看按键。再次按 M 交还 ROS 2。按下方首次运行步骤构建后，可用以下命令进入 RMUC2027。
 
 ```bash
-ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 robot:=sentry
+ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 robot:=sentry teams:=true nav_robot:=red1
 ```
+
+两张比赛地图默认红蓝各 3 台 MA27。带 **NAV** 的车独占 `/cmd_vel`、键鼠、云台和传感器接口，其余 5 台按 [teams.yaml](src/ma_mujoco_sim/config/teams.yaml) 循环巡逻。启动时可选 `red1` 到 `red3` 或 `blue1` 到 `blue3`。按 N 切换车号显示。单车模式加 `teams:=false`。[巡逻参数与整圈验收](docs/mujoco/sentry.md#3v3-巡逻)
 
 ## 首次运行
 
@@ -27,7 +29,7 @@ source install/setup.bash
 ros2 launch ma_mujoco_sim simulation.launch.py
 ```
 
-窗口左上角显示仿真时间和底盘坐标，出生时车头沿 +X。按 `F` 切换底盘跟随和全场视角，`C` 切换碰撞代理，`V` 切换 RMUC 外围围挡和场馆布景。鼠标左键拖动旋转，右键平移，滚轮缩放，Esc 退出。无显示器时追加 `headless:=true`。
+窗口左上角显示仿真时间和导航车坐标。红方初始朝 +X，蓝方朝 −X。按 `F` 切换底盘跟随和全场视角，`C` 切换碰撞代理，`V` 切换 RMUC 外围围挡和场馆布景。鼠标左键拖动旋转，右键平移，滚轮缩放，Esc 退出。无显示器时追加 `headless:=true`。
 
 本仓库的 `livox_ros_driver2` 仅生成官方消息接口。已有同名完整驱动的工作区应只保留一份同名包；使用外部安装时先加载对应环境，构建加 `--packages-ignore livox_ros_driver2`。
 

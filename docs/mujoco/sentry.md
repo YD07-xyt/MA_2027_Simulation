@@ -12,6 +12,29 @@ ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 robot:=sentry mid
 
 默认场地是 RMUL2027。可选 RMUC2027 或 test_terrain。按 F 跟随、T 折叠或展开、C 显示碰撞体。无显示器时加 `headless:=true`。使用 `robot:=fixed` 回到旧固定模型。显式选择旧版 appearance 或 exclude_cad_ring 时，robot:=auto 也会加载固定模型。clearance_fixture 独立保留合成升降车，不能用于评估真实连杆。
 
+## 3v3 巡逻
+
+RMUL2027 和 RMUC2027 的活动哨兵默认启用 `teams:=true`。构建时从同一套活动装配生成两张六车场景。改动装配或车轮 XML 后需重新构建。保留单车可加 `teams:=false`。试验场地和固定模型继续使用单车。
+
+默认由 `red1` 接收导航指令。启动时用 `nav_robot` 选择 `red1`、`red2`、`red3`、`blue1`、`blue2` 或 `blue3`。例如让蓝 2 接入导航，红 1 自动改为巡逻。
+
+```bash
+ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 robot:=sentry nav_robot:=blue2
+```
+
+选中车保留原有 `/cmd_vel`、云台、键鼠、TF、关节、真值和 Livox 接口。外部导航节点向 `/cmd_vel` 发布 Twist，仿真不自动启动导航栈。若速度在底盘坐标系下给出，请在 sentry.yaml 将 `chassis.velocity_frame` 设为 `base_link`。红方初始朝 +X，蓝方朝 −X。窗口左上角标出导航车，按 N 显示或隐藏车号。F 跟随选中车。暂停和复位作用于全部车辆。
+
+巡逻路线在 [teams.yaml](../../src/ma_mujoco_sim/config/teams.yaml) 按地图和车号设置。复制后可用 `team_config:=/绝对路径/teams.yaml` 加载。每行均为浮点数组 `[出生 x, y, z, yaw, 目标一 x, y, 目标二 x, y, ...]`，位置使用 map 系米，yaw 使用弧度。z 为底盘原点高度，坡面要加上地面高程。导航车仅使用出生位姿。巡逻车落稳后依次驶向各目标点，最后返回出生点并重复。
+
+| 参数 | 默认值 | 用途 |
+|---|---:|---|
+| patrol.speed | 0.70 m/s | 巡航速度，仍受 chassis.max_speed 限制 |
+| patrol.arrival | 0.12 m | 到点半径 |
+| patrol.wait | 0.45 s | 每个目标点和返回出生点后的停留时间 |
+| patrol.stop_distance | 0.95 m | 前方有车时的目标停车中心距 |
+
+巡逻车沿相邻点之间的直线全向平移，遇车减速让行，前方持续被挡时会等待。没有绕障重规划，修改路线时需预留车宽并避开墙体。Mid-360 和可选的 `/sim/map_scan` 按当前物理步的碰撞包络检测其他 5 台车，取与场地交点中较近的回波。车体轮廓为近似值。
+
 ## 键鼠操作
 
 在活动哨兵的图形窗口按 **M** 接管。鼠标会隐藏，视角跟随大 yaw。初始为 ROS 2 模式，鼠标拖动仍控制观察相机。H 切换帮助。
@@ -86,6 +109,7 @@ ROS 2 控制时暂停会拒收运动命令并清空 Twist。恢复后仍保留�
 | /livox/lidar | 10 Hz | livox_ros_driver2/CustomMsg，逐点时间，保留自遮挡，未去畸变 |
 | /livox/points、/livox/lidar/pointcloud | 10 Hz | 同一帧 PointCloud2，仅有订阅时转换，使用 Best Effort |
 | /sim/ground_truth/odom | 100 Hz | map 下的底盘真值，独立于定位系统 |
+| /sim/robots/车号/odom | 10 Hz | 3v3 六台车各自的 nav_msgs/Odometry，例如 /sim/robots/blue2/odom。父系为 map，子系为 blue2/base_link，不额外广播巡逻车 TF |
 | /clock | 500 Hz | 仿真时钟 |
 
 TF 主链为 base_link → big_yaw_link → livox_frame → imu_frame。小 yaw、折叠机构挂在 big_yaw_link 的另一分支。小 yaw 独立转动不会改变雷达安装外参。点云遮挡随车身和连杆位姿变化。基座和雷达之间是动态变换，LIO 输出转换到底盘时按时间戳查 TF。保留原 imu_frame 命名，未广播 map → base_link。
@@ -106,8 +130,8 @@ TF 主链为 base_link → big_yaw_link → livox_frame → imu_frame。小 yaw�
 ```bash
 colcon test --packages-select ma_mujoco_sim --event-handlers console_direct+
 colcon test-result --verbose
-python3 tools/check_sentry.py --world RMUL2027
-python3 tools/check_sentry.py --world RMUC2027
+python3 tools/check_sentry.py --world RMUL2027 --patrol-loop
+python3 tools/check_sentry.py --world RMUC2027 --nav-robot blue2 --patrol-loop
 ```
 
-test_sentry 覆盖参数边界、传感器父节点、自转平移、稳向、制动、双 yaw、俯仰、折叠、复位。ROS 脚本检查两种点云消息、IMU、TF、关节反馈及控制闭环。旧版 tools/check_sim.py 显式指定 fixed，继续检查原模型。上述项目为待执行的验收项。
+test_sentry 覆盖参数边界、传感器父节点、自转平移、稳向、制动、双 yaw、俯仰、折叠、复位。test_teams 检查已安装的六车场景、碰撞掩码、移动回波与复位。ROS 脚本检查两种点云消息、IMU、TF、关节反馈、导航车选择及五台巡逻车的移动。加 `--patrol-loop` 后还会依次检查默认路线的各个目标点和返回出生点，仿真时间上限为 35 秒。旧版 tools/check_sim.py 显式指定 fixed，继续检查原模型。上述项目为待执行的验收项。

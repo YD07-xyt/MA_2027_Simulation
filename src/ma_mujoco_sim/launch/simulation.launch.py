@@ -11,6 +11,12 @@ def generate_launch_description():
         DeclareLaunchArgument('world', default_value='RMUL2027',
                               choices=['RMUL2027', 'RMUC2027', 'test_terrain', 'clearance_fixture']),
         DeclareLaunchArgument('robot', default_value='auto', choices=['auto', 'sentry', 'fixed']),
+        DeclareLaunchArgument('teams', default_value='true',
+                              description='3v3 on the two match maps with the articulated MA27'),
+        DeclareLaunchArgument('nav_robot', default_value='red1',
+                              choices=['red1', 'red2', 'red3', 'blue1', 'blue2', 'blue3']),
+        DeclareLaunchArgument('team_config', default_value=PathJoinSubstitution([
+            FindPackageShare('ma_mujoco_sim'), 'config', 'teams.yaml'])),
         DeclareLaunchArgument('config', default_value=PathJoinSubstitution([
             FindPackageShare('ma_mujoco_sim'), 'config', 'sentry.yaml'])),
         DeclareLaunchArgument('map_scan', default_value='false'),
@@ -22,7 +28,9 @@ def generate_launch_description():
                               description='MA27 comparison only: exclude the suspected CAD reference ring'),
         DeclareLaunchArgument('headless', default_value='false'),
         Node(package='ma_mujoco_sim', executable='simulation', output='screen',
-             on_exit=Shutdown(), parameters=[LaunchConfiguration('config'), {
+             on_exit=Shutdown(), parameters=[LaunchConfiguration('config'), LaunchConfiguration('team_config'), {
+                 'teams': ParameterValue(LaunchConfiguration('teams'), value_type=bool),
+                 'nav_robot': LaunchConfiguration('nav_robot'),
                  'robot': LaunchConfiguration('robot'),
                  'world': LaunchConfiguration('world'),
                  'map_scan': ParameterValue(LaunchConfiguration('map_scan'), value_type=bool),

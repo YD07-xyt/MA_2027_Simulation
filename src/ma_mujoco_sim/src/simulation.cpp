@@ -5,7 +5,8 @@
 #include <filesystem>
 #include <stdexcept>
 
-Simulation::Simulation(const std::string & file, Appearance appearance, const SentryConfig * config) {
+Simulation::Simulation(const std::string & file, Appearance appearance, const SentryConfig * config,
+                       const TeamConfig * team) {
   char error[1024]{};
   const bool finished = appearance == Appearance::Realistic;
   if (appearance != Appearance::Original) {
@@ -26,40 +27,133 @@ Simulation::Simulation(const std::string & file, Appearance appearance, const Se
     throw std::invalid_argument("CAD and realistic appearances require a fixed MA27 world");
   if (finished && mj_name2id(model(), mjOBJ_MATERIAL, "finish_panel") < 0)
     throw std::runtime_error("MA27 finish assets missing");
-  base_ = mj_name2id(model(), mjOBJ_BODY, "base_link");
+  const bool six = mj_name2id(model(), mjOBJ_BODY, "peer1_base_link") >= 0;
+  if (six != (team != nullptr)) throw std::invalid_argument("Expected matching 3v3 scene and routes");
+  if (team) {
+    team->validate();
+    team_ = *team;
+  }
   slide_ = mj_name2id(model(), mjOBJ_JOINT, "extension");
   actuator_ = mj_name2id(model(), mjOBJ_ACTUATOR, "pod_height");
   const bool moving = mj_name2id(model(), mjOBJ_JOINT, "big_yaw_joint") >= 0;
-  if (base_ < 1 || model()->nq != (moving ? 18 : (hasExtension() ? 8 : 7)) ||
+  const int count = six ? static_cast<int>(team_.slots.size()) : 1;
+  if (model()->nq != (moving ? 18*count : (hasExtension() ? 8 : 7)) ||
       hasExtension() != (actuator_ >= 0) ||
       (hasExtension() && (model()->jnt_type[slide_] != mjJNT_SLIDE || !model()->jnt_limited[slide_])) ||
       model()->nsensordata != 6 || model()->opt.timestep != 0.001)
-    throw std::runtime_error("Expected free base, optional clearance fixture, IMU and 1 ms steps");
-  const char * names[] = {"fl", "fr", "rl", "rr"};
-  for (size_t i = 0; i < wheels_.size(); ++i) {
-    wheels_[i] = mj_name2id(model(), mjOBJ_GEOM, names[i]);
-    if (wheels_[i] < 0 || model()->geom_bodyid[wheels_[i]] != base_)
-      throw std::runtime_error(std::string("Expected wheel support on base_link: ") + names[i]);
-  }
+    throw std::runtime_error("Unexpected robot dimensions, IMU or timestep");
   data_.reset(mj_makeData(model()));
   if (!data_) throw std::bad_alloc();
-  if (moving) sentry_ = std::make_unique<Sentry>(model_.get(), data(), config ? *config : SentryConfig{});
+  vehicles_.resize(count);
+  for (int slot = 0; slot < count; ++slot) {
+    auto & robot = vehicles_[slot];
+    const std::string prefix = slot ? "peer"+std::to_string(slot)+"_" : "";
+    robot.base = mj_name2id(model(), mjOBJ_BODY, (prefix+"base_link").c_str());
+    if (robot.base < 1) throw std::runtime_error("Missing robot base: "+prefix);
+    const char * names[] = {"fl", "fr", "rl", "rr"};
+    for (size_t i = 0; i < robot.wheels.size(); ++i) {
+      const int wheel = mj_name2id(model(), mjOBJ_GEOM, (prefix+names[i]).c_str());
+      if (wheel < 0 || model()->geom_bodyid[wheel] != robot.base)
+        throw std::runtime_error("Expected wheel support on "+prefix+"base_link");
+      robot.wheels[i] = wheel;
+    }
+    if (!moving) continue;
+    SentryConfig settings = config ? *config : SentryConfig{};
+    if (slot) {
+      settings.frame = "world";
+      settings.mode = "normal";
+      settings.big_mode = "hold_world";
+    }
+    robot.arm = std::make_unique<Sentry>(model_.get(), data(), settings, prefix);
+    if (six) {
+      const int color = mj_name2id(model(), mjOBJ_MATERIAL,
+          robotName(slot).find("red") == 0 ? "red" : "blue");
+      if (color < 0) throw std::runtime_error("Missing team material");
+      for (const char * part : {"sentry_chassis", "sentry_yaw2"}) {
+        const int mesh = mj_name2id(model(), mjOBJ_MESH, part);
+        for (int g = 0; g < model()->ngeom; ++g) {
+          if (model()->body_rootid[model()->geom_bodyid[g]] == robot.base &&
+              model()->geom_type[g] == mjGEOM_MESH && model()->geom_dataid[g] == mesh)
+            model_->geom_matid[g] = color;
+        }
+      }
+    }
+  }
   reset();
+}
+
+void TeamConfig::validate() const {
+  if (!(std::isfinite(speed) && speed > 0 && std::isfinite(arrival) && arrival > 0 &&
+        std::isfinite(wait) && wait >= 0 && std::isfinite(stop_distance) && stop_distance > 0))
+    throw std::invalid_argument("Invalid patrol speed, arrival radius, wait or stop distance");
+  for (size_t i=0; i<slots.size(); ++i) {
+    const auto & route = slots[i];
+    const auto & p = route.path;
+    if (route.name.empty() || p.size() < 6 || p.size()%2 ||
+        !std::all_of(p.begin(), p.end(), [](double x){ return std::isfinite(x); }))
+      throw std::invalid_argument("Expected spawn x,y,z,yaw and waypoint pairs for "+route.name);
+    for (size_t j=0; j<i; ++j) {
+      const auto & other = slots[j];
+      if (other.name == route.name || std::hypot(p[0]-other.path[0], p[1]-other.path[1]) < .85)
+        throw std::invalid_argument("Duplicated vehicle or overlapping spawns: "+route.name);
+    }
+  }
 }
 
 void Simulation::reset() {
   const int spawn = mj_name2id(model(), mjOBJ_KEY, "spawn");
   if (spawn >= 0) mj_resetDataKeyframe(model(), data(), spawn);
   else mj_resetData(model(), data());
-  drive_ = {};
   target_ = 0;
-  if (sentry_) sentry_->reset();
-  else mj_forward(model(), data());
+  for (size_t slot=0; slot<robotCount(); ++slot) {
+    auto & robot = vehicles_[slot];
+    robot.drive = {};
+    robot.waypoint = 4;
+    robot.depart = .45;  // let the supports settle
+    if (robotCount() == 1) continue;
+    const auto & p = team_.slots[slot].path;
+    double * q = data()->qpos + model()->jnt_qposadr[model()->body_jntadr[robot.base]];
+    mju_copy3(q, p.data());
+    const double z[3]{0,0,1};
+    mju_axisAngle2Quat(q+3, z, p[3]);
+  }
+  if (sentry()) {
+    for (auto & robot : vehicles_) robot.arm->reset();
+  } else mj_forward(model(), data());
 }
 
 void Simulation::command(Command target) {
-  if (sentry_) sentry_->command(target);
-  else drive_.command(target, data()->time);
+  if (sentry()) sentry()->command(target);
+  else vehicles_.front().drive.command(target, data()->time);
+}
+
+void Simulation::patrol(size_t slot) {
+  auto & robot = vehicles_[slot];
+  const auto & path = team_.slots[slot].path;
+  const auto * pos = data()->xpos + 3*robot.base;
+  const double dx = path[robot.waypoint]-pos[0], dy = path[robot.waypoint+1]-pos[1];
+  const double distance = std::hypot(dx,dy);
+  Command target{};
+  if (data()->time >= robot.depart) {
+    if (distance <= team_.arrival) {
+      robot.waypoint = robot.waypoint == 0 ? 4 : robot.waypoint+2;
+      if (robot.waypoint >= path.size()) robot.waypoint = 0;
+      robot.depart = data()->time + team_.wait;
+    } else {
+      const double ux = dx/distance, uy = dy/distance;
+      double speed = std::min(team_.speed, 2.0*distance);
+      // Yield in the travel corridor only, so the vehicle can still back away.
+      for (const auto & other : vehicles_) {
+        if (other.base == robot.base) continue;
+        const auto * p = data()->xpos + 3*other.base;
+        const double x = p[0]-pos[0], y = p[1]-pos[1];
+        if (x*ux+y*uy <= 0 || std::abs(x*uy-y*ux) > .8) continue;
+        speed = std::min(speed, std::max(0., 2.*(std::hypot(x,y)-team_.stop_distance)));
+      }
+      target = {ux*speed, uy*speed, 0};
+    }
+  }
+  robot.arm->command(target);
 }
 
 void Simulation::setExtension(double fraction) {
@@ -70,40 +164,44 @@ double Simulation::extension() const {
   return hasExtension() ? data()->qpos[model()->jnt_qposadr[slide_]] : 0.;
 }
 
-std::array<double, 6> Simulation::velocity() const {
+std::array<double, 6> Simulation::velocity(size_t slot) const {
   std::array<double, 6> v;
-  mj_objectVelocity(model(), data(), mjOBJ_XBODY, base_, v.data(), 1);
+  mj_objectVelocity(model(), data(), mjOBJ_XBODY, baseBody(slot), v.data(), 1);
   return v;
 }
 
-void Simulation::applyContactForces() {
+void Simulation::applyContactForces(size_t slot) {
+  auto & robot = vehicles_[slot];
+  const int base = robot.base;
   auto * d = data();
   const auto * m = model();
-  mju_zero(d->qfrc_applied, m->nv);
-  const auto v = velocity();
-  if (sentry_) sentry_->step(drive_, v);
-  const auto * rot = d->xmat + 9 * base_;
-  const double mass = m->body_subtreemass[base_] / wheels_.size();
+  const auto v = velocity(slot);
+  if (robot.arm) robot.arm->step(robot.drive, v);
+  const auto * rot = d->xmat + 9 * base;
+  const double mass = m->body_subtreemass[base] / robot.wheels.size();
   ContactDrive::Vector gravity, com;
   double offset[3];
-  mju_sub3(offset, d->subtree_com + 3 * base_, d->xpos + 3 * base_);
+  mju_sub3(offset, d->subtree_com + 3 * base, d->xpos + 3 * base);
   mju_mulMatTVec3(com.data(), rot, offset);
   mju_mulMatTVec3(gravity.data(), rot, m->opt.gravity);
   ContactDrive::Vector rigid_offset = com;
-  if (sentry_) {
+  if (robot.arm) {
     // Free-joint translation bias includes gravity and centripetal effects of all
     // moving links. A world-stabilized turret does not spin with the chassis.
-    mju_mulMatTVec3(gravity.data(), rot, d->qfrc_bias);
-    for (auto & a : gravity) a /= -m->body_subtreemass[base_];
+    mju_mulMatTVec3(gravity.data(), rot, d->qfrc_bias + m->jnt_dofadr[m->body_jntadr[base]]);
+    for (auto & a : gravity) a /= -m->body_subtreemass[base];
     rigid_offset = {};
   }
-  for (int wheel : wheels_) {
+  for (int wheel : robot.wheels) {
     // Use only the most upward-facing contact per support, even at a slab seam.
     const mjContact * support = nullptr;
     double best = 0.65;
     for (int i = 0; i < d->ncon; ++i) {
       const auto & c = d->contact[i];
       if (c.exclude || c.dist > 0 || (c.geom1 != wheel && c.geom2 != wheel)) continue;
+      // Inter-robot collisions should never supply ground traction.
+      const int other = c.geom1 == wheel ? c.geom2 : c.geom1;
+      if (robotCount() > 1 && (other < 0 || m->body_rootid[m->geom_bodyid[other]] != 0)) continue;
       const double up = c.geom1 == wheel ? -c.frame[2] : c.frame[2];
       if (up > best) {
         best = up;
@@ -117,10 +215,10 @@ void Simulation::applyContactForces() {
     // Bilinear shares on the symmetric support rectangle make the resultant
     // pass through the projected COM instead of introducing a yaw torque.
     const double share = mass * (1 + com[0] / r[0]) * (1 + com[1] / r[1]);
-    const auto local = drive_.force(d->time, {v[3], v[4], v[2]}, r[0], r[1], share, gravity, normal, rigid_offset);
+    const auto local = robot.drive.force(d->time, {v[3], v[4], v[2]}, r[0], r[1], share, gravity, normal, rigid_offset);
     double force[3];
     mju_mulMatVec3(force, rot, local.data());
-    mj_applyFT(m, d, force, nullptr, support->pos, base_, d->qfrc_applied);
+    mj_applyFT(m, d, force, nullptr, support->pos, base, d->qfrc_applied);
   }
 }
 
@@ -138,7 +236,11 @@ void Simulation::applyExtension() {
 }
 
 void Simulation::step() {
-  applyContactForces();
+  mju_zero(data()->qfrc_applied, model()->nv);
+  for (size_t slot=0; slot<robotCount(); ++slot) {
+    if (slot) patrol(slot);
+    applyContactForces(slot);
+  }
   if (hasExtension()) applyExtension();
   mj_step(model(), data());
   // Recompute contacts, body frames and IMU at the *new* timestamp.

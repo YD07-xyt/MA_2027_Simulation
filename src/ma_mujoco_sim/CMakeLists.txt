@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 project(ma_mujoco_sim)
 
 find_package(ament_cmake REQUIRED)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
 find_package(glfw3 REQUIRED)
 find_package(embree 3 REQUIRED)
 set(ros_deps ament_index_cpp rclcpp geometry_msgs nav_msgs rosgraph_msgs sensor_msgs std_msgs std_srvs tf2_ros livox_ros_driver2)
@@ -32,11 +33,22 @@ add_library(mid360 STATIC src/mid360.cpp)
 target_link_libraries(mid360 lidar_scene)
 ament_target_dependencies(mid360 sensor_msgs livox_ros_driver2)
 add_executable(simulation src/main.cpp src/viewer.cpp)
+set(team_scenes "${CMAKE_CURRENT_BINARY_DIR}/RMUL2027_3v3.xml"
+                "${CMAKE_CURRENT_BINARY_DIR}/RMUC2027_3v3.xml")
+add_custom_command(OUTPUT ${team_scenes}
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_teams.py"
+          "${CMAKE_CURRENT_BINARY_DIR}"
+  DEPENDS scripts/generate_teams.py models/RMUL2027_sentry.xml models/RMUC2027_sentry.xml
+          models/robots/ma27/moving/assembly.xml models/robots/ma27/moving/wheels.xml
+  VERBATIM)
+add_custom_target(team_models DEPENDS ${team_scenes})
+add_dependencies(simulation team_models)
 target_link_libraries(simulation physics mid360 glfw)
 ament_target_dependencies(simulation ${ros_deps})
 set_target_properties(simulation PROPERTIES INSTALL_RPATH "${MUJOCO_ROOT}")
 install(TARGETS simulation DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY models launch patterns config DESTINATION share/${PROJECT_NAME})
+install(FILES ${team_scenes} DESTINATION share/${PROJECT_NAME}/models)
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
@@ -51,6 +63,10 @@ if(BUILD_TESTING)
   ament_add_gtest(test_sentry test/sentry.cpp TIMEOUT 180)
   target_link_libraries(test_sentry physics)
   target_compile_definitions(test_sentry PRIVATE MODELS="${CMAKE_CURRENT_SOURCE_DIR}/models")
+  ament_add_gtest(test_teams test/teams.cpp TIMEOUT 180)
+  target_link_libraries(test_teams physics lidar_scene)
+  add_dependencies(test_teams team_models)
+  target_compile_definitions(test_teams PRIVATE MODELS="${CMAKE_INSTALL_PREFIX}/share/${PROJECT_NAME}/models")
   ament_add_gtest(test_mid360 test/mid360.cpp)
   target_link_libraries(test_mid360 physics mid360)
   target_compile_definitions(test_mid360 PRIVATE ASSETS="${CMAKE_CURRENT_SOURCE_DIR}")

@@ -81,6 +81,24 @@ SentryConfig readSentryConfig(rclcpp::Node & node) {
   return c;
 }
 
+TeamConfig readTeamConfig(rclcpp::Node & node, const std::string & world) {
+  TeamConfig team;
+  const auto nav = node.declare_parameter<std::string>("nav_robot", "red1");
+  std::array<std::string, 6> names{"red1", "red2", "red3", "blue1", "blue2", "blue3"};
+  const auto owner = std::find(names.begin(), names.end(), nav);
+  if (owner == names.end()) throw std::invalid_argument("Unknown nav_robot: " + nav);
+  std::iter_swap(names.begin(), owner);
+  team.speed = node.declare_parameter("patrol.speed", team.speed);
+  team.arrival = node.declare_parameter("patrol.arrival", team.arrival);
+  team.wait = node.declare_parameter("patrol.wait", team.wait);
+  team.stop_distance = node.declare_parameter("patrol.stop_distance", team.stop_distance);
+  for (size_t i = 0; i < names.size(); ++i) {
+    team.slots[i] = {names[i], node.declare_parameter<std::vector<double>>(
+        "patrol." + world + "." + names[i], std::vector<double>{})};
+  }
+  return team;
+}
+
 class Bridge {
  public:
   Bridge(rclcpp::Node & node, Simulation & sim, const std::string & share) : sim_(sim), tf_(node) {
@@ -103,6 +121,10 @@ class Bridge {
     clock_ = node.create_publisher<Clock>("/clock", 1);
     imu_ = node.create_publisher<Imu>("/livox/imu", rclcpp::SensorDataQoS());
     odom_ = node.create_publisher<Odom>("/sim/ground_truth/odom", 5);
+    if (sim.robotCount() > 1) {
+      for (size_t slot = 0; slot < sim.robotCount(); ++slot)
+        robot_odom_.push_back(node.create_publisher<Odom>("/sim/robots/" + sim.robotName(slot) + "/odom", 5));
+    }
     path_ = node.create_publisher<Path>("/sim/ground_truth/path", 1);
     if (sim.hasExtension()) {
       extension_ = node.create_publisher<Scalar>("/sim/extension_m", 1);
@@ -172,33 +194,16 @@ class Bridge {
       extension.data = sim_.extension();
       extension_->publish(extension);
     }
-    Odom odom;
-    odom.header.frame_id = "map";
-    odom.header.stamp = stamp;
-    odom.child_frame_id = "base_link";
-    auto & pose = odom.pose.pose;
-    pose.position.x = d->qpos[0];
-    pose.position.y = d->qpos[1];
-    pose.position.z = d->qpos[2];
-    pose.orientation.w = d->qpos[3];
-    pose.orientation.x = d->qpos[4];
-    pose.orientation.y = d->qpos[5];
-    pose.orientation.z = d->qpos[6];
-    const auto v = sim_.velocity();
-    auto & twist = odom.twist.twist;
-    twist.angular.x = v[0];
-    twist.angular.y = v[1];
-    twist.angular.z = v[2];
-    twist.linear.x = v[3];
-    twist.linear.y = v[4];
-    twist.linear.z = v[5];
+    const auto odom = makeOdom(stamp, 0, "base_link");
     odom_->publish(odom);
     if (tick % 100 == 0) {
+      for (size_t slot = 0; slot < robot_odom_.size(); ++slot)
+        robot_odom_[slot]->publish(makeOdom(stamp, slot, sim_.robotName(slot) + "/base_link"));
       if (scan_ && scan_->get_subscription_count()) publishScan(stamp);
       trajectory_.header = odom.header;
       geometry_msgs::msg::PoseStamped point;
       point.header = odom.header;
-      point.pose = pose;
+      point.pose = odom.pose.pose;
       if (trajectory_.poses.size() >= 600) trajectory_.poses.erase(trajectory_.poses.begin());
       trajectory_.poses.push_back(point);
       path_->publish(trajectory_);
@@ -206,6 +211,34 @@ class Bridge {
   }
 
  private:
+  Odom makeOdom(const rclcpp::Time & stamp, size_t slot, const std::string & child) const {
+    const auto * d = sim_.data();
+    const int base = sim_.baseBody(slot);
+    const double * pos = d->xpos + 3*base;
+    const double * quat = d->xquat + 4*base;
+    Odom odom;
+    odom.header.frame_id = "map";
+    odom.header.stamp = stamp;
+    odom.child_frame_id = child;
+    auto & pose = odom.pose.pose;
+    pose.position.x = pos[0];
+    pose.position.y = pos[1];
+    pose.position.z = pos[2];
+    pose.orientation.w = quat[0];
+    pose.orientation.x = quat[1];
+    pose.orientation.y = quat[2];
+    pose.orientation.z = quat[3];
+    const auto v = sim_.velocity(slot);
+    auto & twist = odom.twist.twist;
+    twist.angular.x = v[0];
+    twist.angular.y = v[1];
+    twist.angular.z = v[2];
+    twist.linear.x = v[3];
+    twist.linear.y = v[4];
+    twist.linear.z = v[5];
+    return odom;
+  }
+
   bool acceptMotion() const {
     return !paused_ && !(sim_.sentry() && sim_.sentry()->manual());
   }
@@ -248,7 +281,8 @@ class Bridge {
     const auto * m = sim_.model();
     const auto * d = sim_.data();
     for (int i = 0; i < m->njnt; ++i) {
-      if (m->jnt_type[i] != mjJNT_HINGE) continue;
+      if (m->jnt_type[i] != mjJNT_HINGE ||
+          m->body_rootid[m->jnt_bodyid[i]] != sim_.baseBody()) continue;
       msg.name.emplace_back(mj_id2name(m, mjOBJ_JOINT, i));
       msg.position.push_back(d->qpos[m->jnt_qposadr[i]]);
       msg.velocity.push_back(d->qvel[m->jnt_dofadr[i]]);
@@ -352,6 +386,7 @@ class Bridge {
   rclcpp::Publisher<Clock>::SharedPtr clock_;
   rclcpp::Publisher<Imu>::SharedPtr imu_;
   rclcpp::Publisher<Odom>::SharedPtr odom_;
+  std::vector<rclcpp::Publisher<Odom>::SharedPtr> robot_odom_;
   rclcpp::Publisher<Path>::SharedPtr path_;
   rclcpp::Subscription<Twist>::SharedPtr cmd_;
   rclcpp::Service<Empty>::SharedPtr pause_, resume_, reset_;
@@ -383,8 +418,14 @@ void run(const rclcpp::Node::SharedPtr & node) {
   auto appearance = look == "original" ? Appearance::Original : Appearance::Cad;
   if (look == "realistic" && !headless) appearance = Appearance::Realistic;
   const auto cfg = moving ? readSentryConfig(*node) : SentryConfig{};
-  Simulation sim(share + "/models/" + world + (moving ? "_sentry.xml" : ".xml"),
-                 appearance, moving ? &cfg : nullptr);
+  const bool teams = node->declare_parameter("teams", false) && moving &&
+                     (world == "RMUL2027" || world == "RMUC2027");
+  const auto team = teams ? readTeamConfig(*node, world) : TeamConfig{};
+  const auto suffix = teams ? "_3v3.xml" : (moving ? "_sentry.xml" : ".xml");
+  Simulation sim(share + "/models/" + world + suffix, appearance,
+                 moving ? &cfg : nullptr, teams ? &team : nullptr);
+  if (teams) RCLCPP_INFO(node->get_logger(), "3v3 | navigation: %s | 5 patrols at %.2f m/s",
+                         sim.robotName().c_str(), team.speed);
   RCLCPP_INFO(node->get_logger(), "robot: %s", moving ? "articulated MA27" : look.c_str());
   std::unique_ptr<Viewer> viewer;
   if (!headless) viewer = std::make_unique<Viewer>(sim.model());

@@ -21,7 +21,8 @@ struct SentryConfig {
 
 class Sentry {
  public:
-  Sentry(mjModel * model, mjData * data, const SentryConfig & config);
+  Sentry(mjModel * model, mjData * data, const SentryConfig & config,
+         const std::string & prefix = {});
   void reset();
   void command(Command target);
   void step(ContactDrive & drive, const std::array<double, 6> & velocity);
@@ -53,6 +54,7 @@ class Sentry {
   const mjModel * m_;
   mjData * d_;
   SentryConfig cfg_;
+  std::string prefix_;
   int base_, big_body_;
   Axis big_, small_, fold_, pitch_, follower_, locator_, coupler_;
   std::array<Axis, 4> wheel_;
