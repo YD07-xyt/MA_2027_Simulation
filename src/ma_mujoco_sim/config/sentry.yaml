@@ -1,33 +1,33 @@
 ma_mujoco_sim:
   ros__parameters:
     teleop:
-      speed: 1.0                # WASD, m/s. Shift uses chassis.max_speed.
-      turn_rate: 2.0            # Q/E, rad/s
+      speed: 1.25               # WASD, m/s. Shift uses chassis.max_speed.
+      turn_rate: 2.5            # Q/E, rad/s
       mouse_sensitivity: 0.003  # rad per cursor unit
       pitch_sensitivity: 0.002
     chassis:
       mode: normal                 # normal / spin / follow / stop
       velocity_frame: big_yaw_link # base_link / big_yaw_link / world
-      max_speed: 2.0               # m/s
-      max_yaw_rate: 10.0           # rad/s
-      spin_speed: 6.0              # positive = CCW
-      follow_kp: 4.0
+      max_speed: 2.5               # m/s
+      max_yaw_rate: 12.5           # rad/s
+      spin_speed: 7.5              # positive = CCW
+      follow_kp: 5.0
       timeout: 0.2                 # simulation seconds, Twist only
     gimbal:
       big_yaw:
         mode: hold_world           # hold_world / follow_chassis / position / velocity
-        max_velocity: 12.0
-        max_acceleration: 40.0
+        max_velocity: 15.0
+        max_acceleration: 50.0
       small_yaw:
-        max_velocity: 5.0
-        max_acceleration: 20.0
+        max_velocity: 6.25
+        max_acceleration: 25.0
         limits: [-1.57, 1.57]      # estimated joint travel from CAD datum
       pitch:
         limits: [-0.26, 0.52]      # estimated, positive raises the tip
-        max_velocity: 2.0
+        max_velocity: 2.5
       fold:
         limits: [0.0, 1.39]        # rad, CAD folded pose to estimated deployment
-        duration: 1.5              # full stroke in seconds, excludes centering
+        duration: 1.2              # full stroke in seconds, excludes centering
         initial_ratio: 0.0         # 0 = deployed, 1 = folded
         clearance: 0.60            # neutralize pitch/small yaw below this angle
     lidar:

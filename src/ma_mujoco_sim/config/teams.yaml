@@ -1,7 +1,7 @@
 ma_mujoco_sim:
   ros__parameters:
     patrol:
-      speed: 0.70          # m/s
+      speed: 0.875         # m/s
       arrival: 0.12        # waypoint acceptance radius in metres
       wait: 0.45           # simulation seconds at each waypoint
       stop_distance: 0.95  # centre distance in metres, front corridor only

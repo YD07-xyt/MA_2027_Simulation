@@ -28,7 +28,7 @@ ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 robot:=sentry nav
 
 | 参数 | 默认值 | 用途 |
 |---|---:|---|
-| patrol.speed | 0.70 m/s | 巡航速度，仍受 chassis.max_speed 限制 |
+| patrol.speed | 0.875 m/s | 巡航速度，仍受 chassis.max_speed 限制 |
 | patrol.arrival | 0.12 m | 到点半径 |
 | patrol.wait | 0.45 s | 每个目标点和返回出生点后的停留时间 |
 | patrol.stop_distance | 0.95 m | 前方有车时的目标停车中心距 |
@@ -64,7 +64,7 @@ YAML 的 `teleop.speed`、`turn_rate`、`mouse_sensitivity` 和 `pitch_sensitivi
 另开终端并加载 ROS 和 install/setup.bash。推荐先测试原地自转和大 yaw 稳向，再测试平移。
 
 ```bash
-ros2 topic pub --once /chassis/spin_speed std_msgs/msg/Float64 '{data: 6.0}'
+ros2 topic pub --once /chassis/spin_speed std_msgs/msg/Float64 '{data: 7.5}'
 ros2 topic pub --once /chassis/spin_enable std_msgs/msg/Bool '{data: true}'
 ros2 topic pub -r 20 /cmd_vel geometry_msgs/msg/Twist '{linear: {x: 0.35}}'
 ```

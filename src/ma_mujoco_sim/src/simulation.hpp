@@ -16,7 +16,7 @@ struct TeamConfig {
     std::vector<double> path;  // spawn x,y,z,yaw followed by x,y waypoints
   };
   std::array<Route, 6> slots;  // slot zero owns navigation
-  double speed{.7}, arrival{.12}, wait{.45}, stop_distance{.95};
+  double speed{.875}, arrival{.12}, wait{.45}, stop_distance{.95};
   void validate() const;
 };
 

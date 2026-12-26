@@ -9,11 +9,11 @@ struct SentryConfig {
   using Pair = std::array<double, 2>;
   using Vec = std::array<double, 3>;
   std::string mode{"normal"}, frame{"big_yaw_link"}, big_mode{"hold_world"};
-  double max_speed{2}, max_yaw{10}, spin{6}, follow_kp{4}, timeout{.2};
-  double key_speed{1}, key_turn{2}, mouse_yaw{.003}, mouse_pitch{.002};
-  double big_rate{12}, big_accel{40}, small_rate{5}, small_accel{20}, pitch_rate{2};
+  double max_speed{2.5}, max_yaw{12.5}, spin{7.5}, follow_kp{5}, timeout{.2};
+  double key_speed{1.25}, key_turn{2.5}, mouse_yaw{.003}, mouse_pitch{.002};
+  double big_rate{15}, big_accel{50}, small_rate{6.25}, small_accel{25}, pitch_rate{2.5};
   Pair small{-1.57, 1.57}, pitch{-.26, .52}, stroke{0, 1.39};
-  double duration{1.5}, initial_ratio{0}, clearance{.60};
+  double duration{1.2}, initial_ratio{0}, clearance{.60};
   Vec lidar_xyz{.013, .222, .113}, lidar_rpy{-.296706, 0, 0};
   Vec imu_xyz{.011, .02329, -.04412}, imu_rpy{};
   void validate() const;
