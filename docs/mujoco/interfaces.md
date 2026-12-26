@@ -1,5 +1,7 @@
 # ma_mujoco_sim 接口
 
+> 本文记录原固定装配与净空试验。当前默认活动哨兵的接口、参数和评估步骤见 [MA27 活动哨兵](sentry.md)。复现旧模型时指定 `robot:=fixed`。
+
 节点名 `/ma_mujoco_sim`，入口 `simulation.launch.py`。启动示例见[快速开始](../../README.md)。
 
 | 启动参数 | 默认值 | 范围 |

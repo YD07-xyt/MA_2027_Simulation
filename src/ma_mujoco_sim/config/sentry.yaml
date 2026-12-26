@@ -1,0 +1,35 @@
+ma_mujoco_sim:
+  ros__parameters:
+    chassis:
+      mode: normal                 # normal / spin / follow / stop
+      velocity_frame: big_yaw_link # base_link / big_yaw_link / world
+      max_speed: 2.0               # m/s
+      max_yaw_rate: 10.0           # rad/s
+      spin_speed: 6.0              # positive = CCW
+      follow_kp: 4.0
+      timeout: 0.2                 # simulation seconds, Twist only
+    gimbal:
+      big_yaw:
+        mode: hold_world           # hold_world / follow_chassis / position / velocity
+        max_velocity: 12.0
+        max_acceleration: 40.0
+      small_yaw:
+        max_velocity: 5.0
+        max_acceleration: 20.0
+        limits: [-1.57, 1.57]      # estimated joint travel from CAD datum
+      pitch:
+        limits: [-0.26, 0.52]      # estimated, positive raises the tip
+        max_velocity: 2.0
+      fold:
+        limits: [0.0, 1.39]        # rad, CAD folded pose to estimated deployment
+        duration: 1.5              # full stroke in seconds, excludes centering
+        initial_ratio: 0.0         # 0 = deployed, 1 = folded
+        clearance: 0.60            # neutralize pitch/small yaw below this angle
+    lidar:
+      # Estimated from yaw1 dome and 17 degree shim, in big_yaw_link.
+      xyz: [0.013, 0.222, 0.113]
+      rpy: [-0.296706, 0.0, 0.0]  # fixed axes XYZ, rad
+    imu:
+      # Estimated internal extrinsics relative to livox_frame.
+      xyz: [0.011, 0.02329, -0.04412]
+      rpy: [0.0, 0.0, 0.0]

@@ -1,0 +1,7 @@
+<mujoco model="RMUL 2027">
+  <include file="common.xml"/>
+  <statistic center="6 4 0" extent="13"/>
+  <include file="maps/rmul2027/collision.xml"/>
+  <include file="maps/rmul2027/visual.xml"/>
+  <include file="robots/ma27/moving/assembly.xml"/>
+</mujoco>

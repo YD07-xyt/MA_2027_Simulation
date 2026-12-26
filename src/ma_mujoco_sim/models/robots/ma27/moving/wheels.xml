@@ -1,0 +1,54 @@
+<mujocoinclude>
+  <geom class="support" name="fl" size="0.06" pos="0.20634 0.20634 -0.07"/>
+  <body name="wheel_fl" pos="0.20634 0.20634 -0.07" zaxis="0.707106781 0.707106781 0">
+    <joint name="wheel_fl_joint" axis="0 0 1"/>
+    <inertial pos="0 0 0" mass=".10" diaginertia=".00009 .00009 .00016"/>
+    <geom class="visual" type="cylinder" material="rubber" size="0.044400 0.012160"/>
+    <geom class="visual" type="cylinder" material="alloy" size="0.034800 0.014080"/>
+    <geom class="visual" type="cylinder" material="dark" size="0.013800 0.016320"/>
+    <replicate count="12" euler="0 0 30.0">
+      <geom class="visual" type="capsule" size="0.008400" material="rubber" fromto="0.051600 -0.006000 -0.008 0.051600 0.006000 -0.008"/>
+      <geom class="visual" type="capsule" size="0.008400" material="rubber" fromto="0.051395 0.007560 0.008 0.048289 0.019151 0.008"/>
+    </replicate>
+    <geom class="visual" type="cylinder" material="accent" pos="0.021 0 0.016" size="0.004 0.002"/>
+  </body>
+  <geom class="support" name="fr" size="0.06" pos="0.20634 -0.20634 -0.07"/>
+  <body name="wheel_fr" pos="0.20634 -0.20634 -0.07" zaxis="0.707106781 -0.707106781 0">
+    <joint name="wheel_fr_joint" axis="0 0 1"/>
+    <inertial pos="0 0 0" mass=".10" diaginertia=".00009 .00009 .00016"/>
+    <geom class="visual" type="cylinder" material="rubber" size="0.044400 0.012160"/>
+    <geom class="visual" type="cylinder" material="alloy" size="0.034800 0.014080"/>
+    <geom class="visual" type="cylinder" material="dark" size="0.013800 0.016320"/>
+    <replicate count="12" euler="0 0 30.0">
+      <geom class="visual" type="capsule" size="0.008400" material="rubber" fromto="0.051600 -0.006000 -0.008 0.051600 0.006000 -0.008"/>
+      <geom class="visual" type="capsule" size="0.008400" material="rubber" fromto="0.051395 0.007560 0.008 0.048289 0.019151 0.008"/>
+    </replicate>
+    <geom class="visual" type="cylinder" material="accent" pos="0.021 0 0.016" size="0.004 0.002"/>
+  </body>
+  <geom class="support" name="rl" size="0.06" pos="-0.20634 0.20634 -0.07"/>
+  <body name="wheel_rl" pos="-0.20634 0.20634 -0.07" zaxis="-0.707106781 0.707106781 0">
+    <joint name="wheel_rl_joint" axis="0 0 1"/>
+    <inertial pos="0 0 0" mass=".10" diaginertia=".00009 .00009 .00016"/>
+    <geom class="visual" type="cylinder" material="rubber" size="0.044400 0.012160"/>
+    <geom class="visual" type="cylinder" material="alloy" size="0.034800 0.014080"/>
+    <geom class="visual" type="cylinder" material="dark" size="0.013800 0.016320"/>
+    <replicate count="12" euler="0 0 30.0">
+      <geom class="visual" type="capsule" size="0.008400" material="rubber" fromto="0.051600 -0.006000 -0.008 0.051600 0.006000 -0.008"/>
+      <geom class="visual" type="capsule" size="0.008400" material="rubber" fromto="0.051395 0.007560 0.008 0.048289 0.019151 0.008"/>
+    </replicate>
+    <geom class="visual" type="cylinder" material="accent" pos="0.021 0 0.016" size="0.004 0.002"/>
+  </body>
+  <geom class="support" name="rr" size="0.06" pos="-0.20634 -0.20634 -0.07"/>
+  <body name="wheel_rr" pos="-0.20634 -0.20634 -0.07" zaxis="-0.707106781 -0.707106781 0">
+    <joint name="wheel_rr_joint" axis="0 0 1"/>
+    <inertial pos="0 0 0" mass=".10" diaginertia=".00009 .00009 .00016"/>
+    <geom class="visual" type="cylinder" material="rubber" size="0.044400 0.012160"/>
+    <geom class="visual" type="cylinder" material="alloy" size="0.034800 0.014080"/>
+    <geom class="visual" type="cylinder" material="dark" size="0.013800 0.016320"/>
+    <replicate count="12" euler="0 0 30.0">
+      <geom class="visual" type="capsule" size="0.008400" material="rubber" fromto="0.051600 -0.006000 -0.008 0.051600 0.006000 -0.008"/>
+      <geom class="visual" type="capsule" size="0.008400" material="rubber" fromto="0.051395 0.007560 0.008 0.048289 0.019151 0.008"/>
+    </replicate>
+    <geom class="visual" type="cylinder" material="accent" pos="0.021 0 0.016" size="0.004 0.002"/>
+  </body>
+</mujocoinclude>

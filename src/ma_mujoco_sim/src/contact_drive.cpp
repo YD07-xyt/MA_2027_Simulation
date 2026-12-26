@@ -4,11 +4,13 @@
 #include <cmath>
 #include <numeric>
 
-void ContactDrive::command(Command target, double time) {
+void ContactDrive::command(Command target, double time, double max_speed, double max_yaw,
+                           std::optional<double> reference_rate) {
+  reference_rate_ = reference_rate;
   if (!std::isfinite(target.x) || !std::isfinite(target.y) || !std::isfinite(target.yaw))
     target = {};
-  const double scale = 1.0 / std::max(1.0, std::hypot(target.x, target.y) / 2.0);
-  target_ = {target.x * scale, target.y * scale, std::clamp(target.yaw, -4.0, 4.0)};
+  const double scale = 1.0 / std::max(1.0, std::hypot(target.x, target.y) / max_speed);
+  target_ = {target.x * scale, target.y * scale, std::clamp(target.yaw, -max_yaw, max_yaw)};
   expires_ = time + 0.2;
 }
 
@@ -20,8 +22,9 @@ ContactDrive::Vector ContactDrive::force(double time, Command velocity, double r
   // The commanded twist is at base_link. Include the centripetal acceleration
   // of the offset COM as well as the rotation of the reference velocity.
   const double w2 = velocity.yaw * velocity.yaw;
-  Vector accel{12 * (target.x - velocity.x - ry * yaw_error) - velocity.yaw * target.y - w2 * com[0] - gravity[0],
-               12 * (target.y - velocity.y + rx * yaw_error) + velocity.yaw * target.x - w2 * com[1] - gravity[1],
+  const double rotation = reference_rate_.value_or(velocity.yaw);
+  Vector accel{12 * (target.x - velocity.x - ry * yaw_error) - rotation * target.y - w2 * com[0] - gravity[0],
+               12 * (target.y - velocity.y + rx * yaw_error) + rotation * target.x - w2 * com[1] - gravity[1],
                -gravity[2]};
   // Only the contact solver supplies the normal force.
   const double normal = std::inner_product(accel.begin(), accel.end(), unit_normal.begin(), 0.0);

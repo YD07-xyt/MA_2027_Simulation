@@ -1,0 +1,89 @@
+# MA27 活动哨兵
+
+目标为 Ubuntu 22.04、ROS 2 Humble、MuJoCo 3.3.7。依赖安装见仓库 README。在仓库根目录运行以下命令。
+
+```bash
+source /opt/ros/humble/setup.bash
+python3 -m pip install --target .cache/sdk --no-deps mujoco==3.3.7
+colcon build --packages-up-to ma_mujoco_sim --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
+source install/setup.bash
+ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 robot:=sentry mid360:=true
+```
+
+默认场地是 RMUL2027。可选 RMUC2027 或 test_terrain。按 F 跟随、T 折叠或展开、C 显示碰撞体。无显示器时加 `headless:=true`。使用 `robot:=fixed` 回到旧固定模型。显式选择旧版 appearance 或 exclude_cad_ring 时，robot:=auto 也会加载固定模型。clearance_fixture 独立保留合成升降车，不能用于评估真实连杆。
+
+## 试车
+
+另开终端并加载 ROS 和 install/setup.bash。推荐先测试原地自转和大 yaw 稳向，再测试平移。
+
+```bash
+ros2 topic pub --once /chassis/spin_speed std_msgs/msg/Float64 '{data: 6.0}'
+ros2 topic pub --once /chassis/spin_enable std_msgs/msg/Bool '{data: true}'
+ros2 topic pub -r 20 /cmd_vel geometry_msgs/msg/Twist '{linear: {x: 0.35}}'
+```
+
+Ctrl+C 停止发送平移命令。超时后平移制动，小陀螺继续。下面的命令可以分别执行。
+
+```bash
+ros2 topic pub --once /chassis/mode std_msgs/msg/String '{data: stop}'
+ros2 topic pub --once /chassis/mode std_msgs/msg/String '{data: normal}'
+ros2 topic pub --once /gimbal/big_yaw/cmd_vel std_msgs/msg/Float64 '{data: 0.5}'
+ros2 topic pub --once /gimbal/big_yaw/mode std_msgs/msg/String '{data: hold_world}'
+ros2 topic pub --once /gimbal/small_yaw/cmd_pos std_msgs/msg/Float64 '{data: -0.4}'
+ros2 topic pub --once /gimbal/pitch/cmd_pos std_msgs/msg/Float64 '{data: 0.12}'
+ros2 topic pub --once /gimbal/fold std_msgs/msg/Bool '{data: true}'
+ros2 topic pub --once /gimbal/fold_ratio std_msgs/msg/Float64 '{data: 0.5}'
+ros2 topic pub --once /gimbal/fold std_msgs/msg/Bool '{data: false}'
+ros2 service call /sim/reset std_srvs/srv/Empty '{}'
+```
+
+## 接口和优先级
+
+速度用 m/s 和 rad/s，角度用 rad，长度用 m。正 yaw 逆时针。模式和关节目标保持到下次指令或重置，指令以单线程回调接收顺序为准。
+
+| 输入 | 类型 | 说明 |
+|---|---|---|
+| /cmd_vel | geometry_msgs/Twist | linear.x、linear.y 按 velocity_frame 解释。normal 模式使用 angular.z。默认 0.2 s 超时 |
+| /chassis/mode | std_msgs/String | normal 正常，spin 固定自转，follow 按大 yaw 相对角追随，stop 制动并忽略 Twist，直到再次切换 |
+| /chassis/spin_enable | std_msgs/Bool | true 切为 spin，false 切为 normal |
+| /chassis/spin_speed | std_msgs/Float64 | 有符号自转速度，单独设置不会切换模式 |
+| /gimbal/big_yaw/mode | std_msgs/String | hold_world 锁住当前世界航向，follow_chassis 保持当前相对角，position 从当前相对角开始，velocity 从零速开始 |
+| /gimbal/big_yaw/cmd_pos、cmd_vel | std_msgs/Float64 | 相对底盘的角度或角速度，自动切换模式，位置走最短角差 |
+| /gimbal/small_yaw/cmd_pos、cmd_vel | std_msgs/Float64 | 相对大 yaw 的关节位置或速度，受限位及折叠约束 |
+| /gimbal/pitch/cmd_pos | std_msgs/Float64 | 相对小 yaw 的净俯仰，正值抬头。实际净角为 pitch_joint 减 fold_joint |
+| /gimbal/fold、fold_ratio | std_msgs/Bool、Float64 | true 或 1 收拢，false 或 0 展开，允许中间值。进入低位前自动回中小 yaw 和俯仰，展开后恢复上次目标 |
+
+暂停时拒收运动命令并清空 Twist。恢复后仍保留模式和关节目标。重置清除历史命令和雷达采样进度，按启动参数复位。底盘 stop 只制动底盘。切到 follow 时建议大 yaw 配合 hold_world，避免用固定非零相对角持续驱动底盘旋转。
+
+| 输出 | 频率（仿真时间） | 数据 |
+|---|---:|---|
+| /joint_states、/gimbal/fold_state | 50 Hz | 11 个铰链的位置、速度、施加力矩及实际收拢比例 |
+| /livox/imu、/tf | 200 Hz | IMU 比力和角速率，动态关节和传感器 TF |
+| /livox/lidar | 10 Hz | livox_ros_driver2/CustomMsg，逐点时间，保留自遮挡，未去畸变 |
+| /livox/points、/livox/lidar/pointcloud | 10 Hz | 同一帧 PointCloud2，仅有订阅时转换，使用 Best Effort |
+| /sim/ground_truth/odom | 100 Hz | map 下的底盘真值，独立于定位系统 |
+| /clock | 500 Hz | 仿真时钟 |
+
+TF 主链为 base_link → big_yaw_link → livox_frame → imu_frame。小 yaw、折叠机构挂在 big_yaw_link 的另一分支。小 yaw 独立转动不会改变雷达安装外参。点云遮挡随车身和连杆位姿变化。基座和雷达之间是动态变换，LIO 输出转换到底盘时按时间戳查 TF。保留原 imu_frame 命名，未广播 map → base_link。
+
+## 标定与模型边界
+
+配置文件为 [sentry.yaml](../../src/ma_mujoco_sim/config/sentry.yaml)。复制后通过 `config:=/绝对路径/sentry.yaml` 指定，重启生效。小数参数保留小数点。velocity_frame 可选 big_yaw_link、world 和 base_link。自转时默认按大 yaw 方向平移。普通模式下如果导航栈发送车体系速度，设为 base_link。大 yaw 可用速度应覆盖预期的底盘自转速度。
+
+- 装配来自 ma27赛季哨兵底盘装配.zip。源导出关节固定，按 CAD 支点将大、小 yaw 的竖直轴对齐。小 yaw 零位保留约 −0.223 rad 的装配偏角。P1-1 与 P1-3 共轴，P1-2 等角跟随，两个从动连杆反向补偿。P2 采用估算的电机轴心。四连杆按平行机构近似，未做实车标定。
+- 收拢到展开暂取 0 至 1.39 rad。先核对机械零位、行程和干涉，再调 clearance 和 duration。碰撞体近似外轮廓，支持场地接触，未实现精确自碰撞。回中逻辑用于减小折叠干涉。异常 CAD 质量和零惯量已替换为仿真估值，调整位置在 moving/assembly.xml。
+- 雷达光心估算为大 yaw 下 (0.013, 0.222, 0.113)，按 17° 倾斜垫块估算绕 X 轴负转。IMU 相对雷达外参也为估值。安装方向、位置及 IMU 偏移都可由 YAML 覆盖。光学遮挡跳过光心附近 5 cm 的雷达外壳，移动部件以 1 ms 姿态近似，未计入轮子滚子遮挡。
+- 四个车轮 STL 为空。使用半径 60 mm、24 滚子的参数化外观和独立转动铰链。牵引沿用四个着地点的全向力控制，轮速由实测车身运动映射，未逐颗模拟滚子摩擦。修改 tools/robot_converter/sentry_wheels.py 的尺寸后运行它即可重建 wheels.xml。重新导入同一版 CAD 可运行 `python3 tools/robot_converter/sentry_meshes.py /path/to/ma27赛季哨兵底盘装配.zip`。更换几何版本时需同步复核关节与惯量。
+
+## 在目标机评估
+
+使用默认配置，关闭同一 ROS 域的其他仿真。脚本自动启停无窗口场景，默认使用本机 ROS 域 87，可通过 --domain 更换。
+
+```bash
+colcon test --packages-select ma_mujoco_sim --event-handlers console_direct+
+colcon test-result --verbose
+python3 tools/check_sentry.py --world RMUL2027
+python3 tools/check_sentry.py --world RMUC2027
+```
+
+test_sentry 覆盖参数边界、传感器父节点、自转平移、稳向、制动、双 yaw、俯仰、折叠、复位。ROS 脚本检查两种点云消息、IMU、TF、关节反馈及控制闭环。旧版 tools/check_sim.py 显式指定 fixed，继续检查原模型。上述项目为待执行的验收项。

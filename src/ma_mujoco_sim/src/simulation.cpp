@@ -5,7 +5,7 @@
 #include <filesystem>
 #include <stdexcept>
 
-Simulation::Simulation(const std::string & file, Appearance appearance) {
+Simulation::Simulation(const std::string & file, Appearance appearance, const SentryConfig * config) {
   char error[1024]{};
   const bool finished = appearance == Appearance::Realistic;
   if (appearance != Appearance::Original) {
@@ -29,7 +29,8 @@ Simulation::Simulation(const std::string & file, Appearance appearance) {
   base_ = mj_name2id(model(), mjOBJ_BODY, "base_link");
   slide_ = mj_name2id(model(), mjOBJ_JOINT, "extension");
   actuator_ = mj_name2id(model(), mjOBJ_ACTUATOR, "pod_height");
-  if (base_ < 1 || model()->nq != (hasExtension() ? 8 : 7) ||
+  const bool moving = mj_name2id(model(), mjOBJ_JOINT, "big_yaw_joint") >= 0;
+  if (base_ < 1 || model()->nq != (moving ? 18 : (hasExtension() ? 8 : 7)) ||
       hasExtension() != (actuator_ >= 0) ||
       (hasExtension() && (model()->jnt_type[slide_] != mjJNT_SLIDE || !model()->jnt_limited[slide_])) ||
       model()->nsensordata != 6 || model()->opt.timestep != 0.001)
@@ -42,6 +43,7 @@ Simulation::Simulation(const std::string & file, Appearance appearance) {
   }
   data_.reset(mj_makeData(model()));
   if (!data_) throw std::bad_alloc();
+  if (moving) sentry_ = std::make_unique<Sentry>(model_.get(), data(), config ? *config : SentryConfig{});
   reset();
 }
 
@@ -51,11 +53,13 @@ void Simulation::reset() {
   else mj_resetData(model(), data());
   drive_ = {};
   target_ = 0;
-  mj_forward(model(), data());
+  if (sentry_) sentry_->reset();
+  else mj_forward(model(), data());
 }
 
 void Simulation::command(Command target) {
-  drive_.command(target, data()->time);
+  if (sentry_) sentry_->command(target);
+  else drive_.command(target, data()->time);
 }
 
 void Simulation::setExtension(double fraction) {
@@ -77,6 +81,7 @@ void Simulation::applyContactForces() {
   const auto * m = model();
   mju_zero(d->qfrc_applied, m->nv);
   const auto v = velocity();
+  if (sentry_) sentry_->step(drive_, v);
   const auto * rot = d->xmat + 9 * base_;
   const double mass = m->body_subtreemass[base_] / wheels_.size();
   ContactDrive::Vector gravity, com;
@@ -84,6 +89,14 @@ void Simulation::applyContactForces() {
   mju_sub3(offset, d->subtree_com + 3 * base_, d->xpos + 3 * base_);
   mju_mulMatTVec3(com.data(), rot, offset);
   mju_mulMatTVec3(gravity.data(), rot, m->opt.gravity);
+  ContactDrive::Vector rigid_offset = com;
+  if (sentry_) {
+    // Free-joint translation bias includes gravity and centripetal effects of all
+    // moving links. A world-stabilized turret does not spin with the chassis.
+    mju_mulMatTVec3(gravity.data(), rot, d->qfrc_bias);
+    for (auto & a : gravity) a /= -m->body_subtreemass[base_];
+    rigid_offset = {};
+  }
   for (int wheel : wheels_) {
     // Use only the most upward-facing contact per support, even at a slab seam.
     const mjContact * support = nullptr;
@@ -104,7 +117,7 @@ void Simulation::applyContactForces() {
     // Bilinear shares on the symmetric support rectangle make the resultant
     // pass through the projected COM instead of introducing a yaw torque.
     const double share = mass * (1 + com[0] / r[0]) * (1 + com[1] / r[1]);
-    const auto local = drive_.force(d->time, {v[3], v[4], v[2]}, r[0], r[1], share, gravity, normal, com);
+    const auto local = drive_.force(d->time, {v[3], v[4], v[2]}, r[0], r[1], share, gravity, normal, rigid_offset);
     double force[3];
     mju_mulMatVec3(force, rot, local.data());
     mj_applyFT(m, d, force, nullptr, support->pos, base_, d->qfrc_applied);

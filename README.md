@@ -4,6 +4,16 @@ RoboMaster 2027 哨兵导航仿真。在 **RMUL 2027 3V3**、**RMUC 2027** 和�
 
 ![RMUL 2027 的 STEP 视觉模型，MA27 底盘位于左上方红方出生区](docs/mujoco/rmul2027-cad.png)
 
+## MA27 活动哨兵
+
+本分支默认加载可动装配，并启用 Mid-360。支持四轮全向运动、小陀螺、大小 yaw 独立控制、世界航向保持、俯仰和折叠。雷达与内置 IMU 固定在大 yaw 上。仿真参数与机械估算值见 [sentry.yaml](src/ma_mujoco_sim/config/sentry.yaml)。
+
+**[启动、ROS 2 控制示例、标定与验收](docs/mujoco/sentry.md)**。按 T 切换折叠，F 跟随，C 查看碰撞体。按下方首次运行步骤构建后，可用以下命令进入 RMUC2027。
+
+```bash
+ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 robot:=sentry
+```
+
 ## 首次运行
 
 以下命令在仓库根目录执行，目标环境为 Ubuntu 22.04、ROS 2 Humble、Python 3.10。示例使用 Bash；Zsh 用户将 `setup.bash` 换成 `setup.zsh`。
@@ -42,11 +52,11 @@ ros2 service call /sim/resume std_srvs/srv/Empty '{}'
 
 ![MuJoCo 中的 MA27 固定姿态，四轮原始网格为空](docs/mujoco/ma27-fixed.jpg)
 
-两张比赛地图和 `test_terrain` 默认使用原始 URDF 的固定装配姿态。9 个非空 STL 共 967,059 个三角面，未减面。四个轮组 STL 均为空，所以看不到轮子；按 `C` 可查看轮心处的接触支点和整车分区凸包。质量与惯量来自 URDF 合算，支点半径与虚拟传感器外参仍为测试值。[原始文件校验与重建](docs/mujoco/validation.md)。
+两张比赛地图和 `test_terrain` 可用 `robot:=fixed` 加载原始 URDF 的固定装配姿态。9 个非空 STL 共 967,059 个三角面，未减面。四个轮组 STL 均为空，所以看不到轮子；按 `C` 可查看轮心处的接触支点和整车分区凸包。质量与惯量来自 URDF 合算，支点半径与虚拟传感器外参仍为测试值。[原始文件校验与重建](docs/mujoco/validation.md)。
 
 ### 白色外环 A/B 对照
 
-[同机位对照图](docs/mujoco/ma27-ring-ab.jpg)左侧为默认原装配 A，右侧为排除疑似辅助体的 B。在启动命令末尾加 `exclude_cad_ring:=true` 选择 B，重启时省略该参数恢复 A。Viewer 左上角标注当前版本，`F` 跟随、`C` 查看碰撞体。该开关同时影响车身自遮挡，外环的 CAD 用途仍待机械组确认。
+[同机位对照图](docs/mujoco/ma27-ring-ab.jpg)左侧为固定原装配 A，右侧为排除疑似辅助体的 B。在启动命令末尾加 `exclude_cad_ring:=true` 选择 B，重启时改用 `robot:=fixed` 恢复 A。Viewer 左上角标注当前版本，`F` 跟随、`C` 查看碰撞体。该开关同时影响车身自遮挡，外环的 CAD 用途仍待机械组确认。
 
 ### 查看 B 版材质效果
 
@@ -60,7 +70,7 @@ ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 appearance:=reali
 
 ## 独立净空试验场景
 
-源文件没有变形轨迹。仅在 `ros2 launch ma_mujoco_sim simulation.launch.py world:=clearance_fixture` 中保留以下合成升降试验，不能用其尺寸判断 MA27 实车通行性。
+以下是保留的旧版独立试验。仅在 `ros2 launch ma_mujoco_sim simulation.launch.py world:=clearance_fixture` 中保留以下合成升降试验，不能用其尺寸判断 MA27 实车通行性。
 
 ![同一机位下的导航测试车：左侧收拢，右侧展开](docs/mujoco/ma27-forms.jpg)
 

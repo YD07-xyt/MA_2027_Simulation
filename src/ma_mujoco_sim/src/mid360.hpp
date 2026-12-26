@@ -24,6 +24,12 @@ class Mid360 {
   const LidarScene & scene_;
   std::vector<LidarScene::Vector> directions_;
   std::vector<float> self_ranges_;
+  struct MovingMask {
+    int body;
+    std::unique_ptr<LidarScene> local;
+  };
+  const mjData * data_{};
+  std::vector<MovingMask> moving_;
   Pose previous_{};
   uint64_t sample_{};
   Cloud frame_;

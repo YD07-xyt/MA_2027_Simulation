@@ -136,7 +136,7 @@ if __name__ == '__main__':
     rclpy.init()
     node = rclpy.create_node('ma_smoke_test')
     process = subprocess.Popen(['ros2', 'launch', 'ma_mujoco_sim', 'simulation.launch.py',
-                                'world:=' + args.world, 'map_scan:=true', 'mid360:=true',
+                                'robot:=fixed', 'world:=' + args.world, 'map_scan:=true', 'mid360:=true',
                                 'appearance:=' + args.appearance,
                                 'exclude_cad_ring:=' + str(args.exclude_cad_ring).lower(),
                                 'headless:=' + str(not args.viewer).lower()], start_new_session=True)

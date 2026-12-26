@@ -7,7 +7,7 @@
 #include <stdexcept>
 
 Mid360::Mid360(const LidarScene & scene, const std::string & pattern, const mjModel * model, const mjData * data)
-    : scene_(scene) {
+    : scene_(scene), data_(data) {
   std::ifstream file(pattern, std::ios::binary | std::ios::ate);
   if (!file || file.tellg() != 800000 * 4) throw std::runtime_error("Invalid Mid360 pattern: " + pattern);
   std::vector<unsigned char> bytes(file.tellg());
@@ -26,8 +26,20 @@ Mid360::Mid360(const LidarScene & scene, const std::string & pattern, const mjMo
   const int site = mj_name2id(model, mjOBJ_SITE, "livox_frame");
   if (site < 0) throw std::runtime_error("Missing Livox site");
   if (mj_name2id(model, mjOBJ_BODY, "sensor_pod") < 0) {
-    // Raw CAD is rigid in the supplied pose. Trace it once, separately from
-    // the map, then discard this BVH. The mask is invariant to base motion.
+    // Cache only the geometry on the lidar carrier. Index each independently
+    // moving mesh once in body coordinates, then transform the rays each tick.
+    const bool articulated = mj_name2id(model, mjOBJ_BODY, "big_yaw_link") >= 0;
+    if (articulated) {
+      const int base = mj_name2id(model, mjOBJ_BODY, "base_link");
+      for (int b = 1; b < model->nbody; ++b) {
+        if (model->body_rootid[b] != base || b == model->site_bodyid[site]) continue;
+        for (int g = model->body_geomadr[b]; g < model->body_geomadr[b]+model->body_geomnum[b]; ++g) {
+          if (model->geom_type[g] != mjGEOM_MESH || model->geom_group[g] != 0) continue;
+          moving_.push_back({b, std::make_unique<LidarScene>(model, data, site, b)});
+          break;
+        }
+      }
+    }
     LidarScene robot(model, data, site);
     std::vector<LidarScene::Ray> rays;
     constexpr size_t batch = 10000;
@@ -37,7 +49,7 @@ Mid360::Mid360(const LidarScene & scene, const std::string & pattern, const mjMo
       mju_copy3(ray.origin.data(), data->site_xpos + 3 * site);
       mju_mulMatVec3(ray.direction.data(), data->site_xmat + 9 * site, direction.data());
       if (rays.size() == batch || self_ranges_.size() + rays.size() == directions_.size()) {
-        const auto hits = robot.ranges(rays, 40);
+        const auto hits = robot.ranges(rays, 40, articulated ? .05f : 0.f);  // Skip the CAD optical dome.
         self_ranges_.insert(self_ranges_.end(), hits.begin(), hits.end());
         rays.clear();
       }
@@ -92,7 +104,24 @@ std::optional<Mid360::Cloud> Mid360::step(const Pose & pose) {
       rays[i].origin[j] = (1-u)*previous_.position[j] + u*pose.position[j];
     mju_rotVecQuat(rays[i].direction.data(), directions_[first+i].data(), q);
   }
-  const auto ranges = scene_.ranges(rays, 40);
+  auto ranges = scene_.ranges(rays, 40);
+  if (!moving_.empty()) {
+    std::vector<LidarScene::Ray> local(kPerTick);
+    // Body transforms are sampled at 1 kHz. The map rays retain per-point interpolation.
+    for (const auto & mask : moving_) {
+      const auto * rot = data_->xmat + 9*mask.body;
+      const auto * pos = data_->xpos + 3*mask.body;
+      for (size_t i = 0; i < kPerTick; ++i) {
+        double offset[3];
+        mju_sub3(offset, rays[i].origin.data(), pos);
+        mju_mulMatTVec3(local[i].origin.data(), rot, offset);
+        mju_mulMatTVec3(local[i].direction.data(), rot, rays[i].direction.data());
+      }
+      const auto hits = mask.local->ranges(local, 1.5f);
+      for (size_t i = 0; i < kPerTick; ++i)
+        if (hits[i] <= ranges[i]) ranges[i] = std::numeric_limits<float>::infinity();
+    }
+  }
   for (size_t i = 0; i < kPerTick; ++i) {
     if (!std::isfinite(ranges[i]) || ranges[i] < .1f || ranges[i] >= self_ranges_[first+i]) continue;
     const auto & dir = directions_[first+i];

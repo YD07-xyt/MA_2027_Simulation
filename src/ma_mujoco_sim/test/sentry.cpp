@@ -1,0 +1,91 @@
+#include "simulation.hpp"
+#include <gtest/gtest.h>
+#include <cmath>
+#include <stdexcept>
+
+namespace {
+void run(Simulation & sim, int ticks, Command command = {}) {
+  for (int t = 0; t < ticks; ++t) {
+    if (t % 50 == 0) sim.command(command);
+    sim.step();
+  }
+}
+
+double azimuth(const Simulation & sim, const char * name) {
+  const int i = mj_name2id(sim.model(), mjOBJ_BODY, name);
+  const auto * rotation = sim.data()->xmat + 9*i;
+  return std::atan2(rotation[3], rotation[0]);
+}
+
+TEST(Sentry, LimitsAndExtrinsics) {
+  SentryConfig cfg;
+  cfg.duration = 0;
+  EXPECT_THROW(cfg.validate(), std::invalid_argument);
+  cfg.duration = 1;
+  cfg.initial_ratio = .4;
+  cfg.lidar_xyz = {.04, .12, .19};
+  cfg.lidar_rpy = {};
+  cfg.imu_xyz = {.02, 0, 0};
+  Simulation sim(MODELS "/test_terrain_sentry.xml", Appearance::Original, &cfg);
+  const auto * m = sim.model();
+  ASSERT_NE(sim.sentry(), nullptr);
+  EXPECT_NEAR(sim.sentry()->foldRatio(), .4, 1e-8);
+  for (const char * site : {"livox_frame", "imu_frame"}) {
+    const int i = mj_name2id(m, mjOBJ_SITE, site);
+    ASSERT_GE(i, 0);
+    EXPECT_EQ(m->site_bodyid[i], mj_name2id(m, mjOBJ_BODY, "big_yaw_link"));
+    EXPECT_NEAR(m->site_pos[3*i], site[0]=='i' ? .06 : .04, 1e-9);
+  }
+}
+
+TEST(Sentry, SpinWhileTrackingStraightAndReset) {
+  Simulation sim(MODELS "/test_terrain_sentry.xml");
+  auto * arm = sim.sentry();
+  ASSERT_NE(arm, nullptr);
+  run(sim, 500);
+  arm->spinSpeed(5.5);
+  ASSERT_TRUE(arm->mode("spin"));
+  run(sim, 1400);
+  EXPECT_NEAR(sim.velocity()[2], 5.5, .4);
+  EXPECT_NEAR(azimuth(sim, "big_yaw_link"), 0, .09);
+  const double x = sim.data()->qpos[0], y = sim.data()->qpos[1];
+  run(sim, 800, {.5, 0, 0});
+  EXPECT_GT(sim.data()->qpos[0]-x, .26);
+  EXPECT_NEAR(sim.data()->qpos[1], y, .08);
+  EXPECT_NEAR(azimuth(sim, "big_yaw_link"), 0, .09);
+  arm->mode("stop");
+  run(sim, 1200);
+  EXPECT_NEAR(sim.velocity()[2], 0, .15);
+  sim.reset();
+  EXPECT_EQ(sim.data()->time, 0);
+  EXPECT_DOUBLE_EQ(arm->position("big_yaw_joint"), 0);
+  EXPECT_NEAR(arm->foldRatio(), 0, 1e-8);
+}
+
+TEST(Sentry, YawPitchFoldingAndInterlock) {
+  Simulation sim(MODELS "/test_terrain_sentry.xml");
+  auto * arm = sim.sentry();
+  ASSERT_NE(arm, nullptr);
+  arm->yaw(true, false, .5);
+  arm->yaw(false, false, -.35);
+  arm->pitch(.12);
+  run(sim, 1600);
+  EXPECT_NEAR(arm->position("big_yaw_joint"), .5, .05);
+  EXPECT_NEAR(arm->position("small_yaw_joint"), -.35, .05);
+  EXPECT_NEAR(arm->position("pitch_joint")-arm->position("fold_joint"), .12, .04);
+  arm->fold(1.);
+  run(sim, 3200);
+  EXPECT_NEAR(arm->foldRatio(), 1., .03);
+  EXPECT_NEAR(arm->position("small_yaw_joint"), 0., .04);
+  EXPECT_NEAR(arm->position("pitch_joint"), 0., .04);
+  arm->fold(.5);
+  run(sim, 1700);
+  EXPECT_NEAR(arm->foldRatio(), .5, .03);
+  EXPECT_NEAR(arm->position("follower_joint"), arm->position("fold_joint"), .02);
+  EXPECT_NEAR(arm->position("coupler_joint"), -arm->position("fold_joint"), .02);
+  arm->fold(0.);
+  run(sim, 1800);
+  EXPECT_NEAR(arm->foldRatio(), 0., .03);
+  EXPECT_NEAR(arm->position("small_yaw_joint"), -.35, .05);
+}
+}  // namespace

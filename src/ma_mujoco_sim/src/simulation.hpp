@@ -1,6 +1,6 @@
 #pragma once
 
-#include "contact_drive.hpp"
+#include "sentry.hpp"
 
 #include <mujoco/mujoco.h>
 #include <array>
@@ -11,7 +11,9 @@ enum class Appearance { Original, Cad, Realistic };
 
 class Simulation {
  public:
-  explicit Simulation(const std::string & file, Appearance appearance = Appearance::Original);
+  explicit Simulation(const std::string & file, Appearance appearance = Appearance::Original,
+                      const SentryConfig * config = nullptr);
+  Sentry * sentry() const { return sentry_.get(); }
   void reset();
   void step();
   void command(Command target);
@@ -32,4 +34,5 @@ class Simulation {
   double target_{};
   std::array<int, 4> wheels_;
   ContactDrive drive_;
+  std::unique_ptr<Sentry> sentry_;
 };

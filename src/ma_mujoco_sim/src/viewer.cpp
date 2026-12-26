@@ -59,7 +59,10 @@ Viewer::~Viewer() {
 
 bool Viewer::draw(Simulation & sim, bool paused) {
   glfwPollEvents();
-  if (toggle_extension_ && !paused) sim.setExtension(sim.extensionTarget() < .5 ? 1 : 0);
+  if (toggle_extension_ && !paused) {
+    if (auto * arm = sim.sentry()) arm->fold(arm->targetRatio() < .5 ? 1 : 0);
+    else sim.setExtension(sim.extensionTarget() < .5 ? 1 : 0);
+  }
   toggle_extension_ = false;
   if (glfwWindowShouldClose(window_) || glfwGetKey(window_, GLFW_KEY_ESCAPE)) return false;
   mjrRect viewport{};
@@ -82,7 +85,11 @@ bool Viewer::draw(Simulation & sim, bool paused) {
   std::snprintf(status, sizeof(status), "%s   %.2f s     x %.2f   y %.2f   z %.3f m",
                  paused ? "PAUSED" : "RUN", sim.data()->time, sim.data()->qpos[0],
                  sim.data()->qpos[1], sim.data()->qpos[2]);
-  char lift[80];
+  char lift[128];
+  if (auto * arm = sim.sentry())
+    std::snprintf(lift, sizeof(lift), "MA27 | yaw %.2f / %.2f rad | fold [T] %.0f%% -> %.0f%%",
+                  arm->position("big_yaw_joint"), arm->position("small_yaw_joint"),
+                  100*arm->foldRatio(), 100*arm->targetRatio());
   if (sim.hasExtension())
     std::snprintf(lift, sizeof(lift), "Fixture [T] %.1f mm / %.0f%%", 1000 * sim.extension(),
                   100 * sim.extensionTarget());
@@ -90,7 +97,7 @@ bool Viewer::draw(Simulation & sim, bool paused) {
   const bool finish = mj_name2id(model_, mjOBJ_MATERIAL, "finish_panel") >= 0;
   const char * label = finish ? "MA27 B | realistic" : (no_ring ? "MA27 B | CAD" : "MA27 A | original CAD");
   mjr_overlay(mjFONT_NORMAL, mjGRID_TOPLEFT, viewport, status,
-              sim.hasExtension() ? lift : label, &context_);
+              (sim.hasExtension() || sim.sentry()) ? lift : label, &context_);
   glfwSwapBuffers(window_);
   return true;
 }

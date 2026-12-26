@@ -1,0 +1,88 @@
+<mujocoinclude>
+  <!-- MA27 local-frame meshes. Base datum is 70 mm above the wheel axle plane.
+       Bit 2 contacts the venue (bit 1), without proxy-on-proxy self contact. -->
+  <default>
+    <default class="visual"><geom type="mesh" contype="0" conaffinity="0" mass="0" group="0" material="alloy"/></default>
+    <default class="support"><geom type="sphere" contype="2" conaffinity="1" priority="1" condim="1" group="4" rgba=".1 .8 .9 .45"/></default>
+    <default class="envelope"><geom type="box" contype="2" conaffinity="1" group="4" rgba="1 .65 .12 .55"/></default>
+  </default>
+  <asset>
+    <material name="alloy" rgba=".57 .63 .69 1" specular=".42"/>
+    <material name="dark" rgba=".105 .14 .19 1"/>
+    <material name="accent" rgba=".94 .27 .07 1"/>
+    <material name="rubber" rgba=".04 .05 .06 1"/>
+    <mesh name="sentry_chassis" file="robots/ma27/moving/chassis.msh" inertia="shell"/>
+    <mesh name="sentry_yaw1" file="robots/ma27/moving/yaw1.msh" inertia="shell"/>
+    <mesh name="sentry_yaw2" file="robots/ma27/moving/yaw2.msh" inertia="shell"/>
+    <mesh name="sentry_p1_1" file="robots/ma27/moving/p1_1.msh" inertia="shell"/>
+    <mesh name="sentry_p1_2" file="robots/ma27/moving/p1_2.msh" inertia="shell"/>
+    <mesh name="sentry_p1_2_1" file="robots/ma27/moving/p1_2_1.msh" inertia="shell"/>
+    <mesh name="sentry_p1_2_2" file="robots/ma27/moving/p1_2_2.msh" inertia="shell"/>
+    <mesh name="sentry_p1_3" file="robots/ma27/moving/p1_3.msh" inertia="shell"/>
+    <mesh name="sentry_p2" file="robots/ma27/moving/p2.msh" inertia="shell"/>
+  </asset>
+  <worldbody>
+    <body name="base_link" pos="1.25 6.75 .135">
+      <freejoint name="base_free"/>
+      <!-- Positive proxy inertias replace the zero yaw1 and inconsistent CAD masses. -->
+      <inertial mass="11.6" pos="0 0 -.035" diaginertia=".26 .26 .49"/>
+      <geom class="visual" mesh="sentry_chassis" pos="0 0 -.08995" material="dark"/>
+      <geom class="envelope" pos="0 0 -.041" size=".254 .254 .059"/>
+      <include file="robots/ma27/moving/wheels.xml"/>
+      <body name="big_yaw_link" pos="0 0 -.03495">
+        <joint name="big_yaw_joint" axis="0 0 1" armature=".015" damping=".015"/>
+        <inertial mass="3.5" pos="0 0 .062" diaginertia=".048 .048 .083"/>
+        <geom class="visual" mesh="sentry_yaw1"/>
+        <geom class="envelope" type="cylinder" pos="0 0 .065" size=".245 .060"/>
+        <site name="livox_frame" pos=".013 .222 .113" size=".001" rgba="0 0 0 0"/>
+        <site name="imu_frame" pos=".024 .231 .064" size=".001" rgba="0 0 0 0"/>
+        <body name="small_yaw_link" pos=".085279 .064625 .0615" quat="0.993807214 0.000000000 0.000000000 -0.111118054">
+          <joint name="small_yaw_joint" axis="0 0 1" limited="true" range="-90 90" armature=".012"/>
+          <inertial mass=".432" pos="0 0 .033" diaginertia=".001 .0012 .0016"/>
+          <geom class="visual" mesh="sentry_yaw2" quat="0.500000000 0.500000000 0.500000000 0.500000000" material="dark"/>
+          <!-- P1-1 and P1-3 share a physical shaft. X forward, Y left, Z up. -->
+          <body name="fold_link" pos=".000525 0 .028">
+            <joint name="fold_joint" axis="0 1 0" limited="true" range="0 80" armature=".012"/>
+            <inertial mass=".453" pos="-.11 0 .005" diaginertia=".002 .003 .004"/>
+            <geom class="visual" mesh="sentry_p1_1" pos="0 .048 0" quat="0.036398492 -0.036398492 -0.706169349 -0.706169349"/>
+            <geom class="visual" mesh="sentry_p1_3" pos="0 -.0601 0" quat="0.027794420 -0.000000000 0.999613660 -0.000000000"/>
+            <geom class="envelope" pos="-.094 0 .006" size=".105 .068 .021"/>
+            <!-- Estimated motor pivot; offset the mesh to preserve the exported folded pose. -->
+            <body name="pitch_link" pos="-.189 .0726 .018">
+              <joint name="pitch_joint" axis="0 -1 0" limited="true" range="-15 110" armature=".008"/>
+              <inertial mass=".829" pos=".092 -.07 0" diaginertia=".0025 .012 .013"/>
+              <geom class="visual" mesh="sentry_p2" material="dark" pos=".048784 0 .008035" quat="0.707106781 0.000000000 0.000000000 -0.707106781"/>
+              <geom class="envelope" pos=".095 -.07 .004" size=".14 .073 .041"/>
+              <geom class="envelope" pos=".41 -.07 0" size=".183 .02 .02"/>
+            </body>
+          </body>
+          <body name="follower_link" pos=".067525 -.0718 .038">
+            <joint name="follower_joint" axis="0 1 0" armature=".001"/>
+            <inertial mass=".043" pos="-.075 0 0" diaginertia=".00002 .00012 .00013"/>
+            <geom class="visual" mesh="sentry_p1_2" quat="0.000000000 -0.998797388 -0.000000000 -0.049028337"/>
+            <body name="locator_link" pos="-.159231 -.0024 -.01567">
+              <joint name="locator_joint" axis="0 1 0" armature=".001"/>
+              <inertial mass=".09" pos="-.12 0 0" diaginertia=".00005 .00042 .00043"/>
+              <geom class="visual" mesh="sentry_p1_2_1" quat="-0.004446985 0.000000000 0.999990112 0.000000000"/>
+              <geom class="envelope" pos="-.11 0 0" size=".102 .022 .023"/>
+            </body>
+            <body name="coupler_link" pos="-.068818 .0022 .012813">
+              <joint name="coupler_joint" axis="0 1 0" armature=".001"/>
+              <inertial mass=".015" pos="-.033 0 -.005" diaginertia=".000002 .000008 .000009"/>
+              <geom class="visual" mesh="sentry_p1_2_2" quat="0.159276743 0.000000000 0.987233974 0.000000000"/>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <equality>
+    <joint joint1="follower_joint" joint2="fold_joint" polycoef="0 1 0 0 0" solref=".004 1"/>
+    <joint joint1="locator_joint" joint2="follower_joint" polycoef="0 -1 0 0 0" solref=".004 1"/>
+    <joint joint1="coupler_joint" joint2="follower_joint" polycoef="0 -1 0 0 0" solref=".004 1"/>
+  </equality>
+  <sensor>
+    <accelerometer site="imu_frame"/>
+    <gyro site="imu_frame"/>
+  </sensor>
+</mujocoinclude>

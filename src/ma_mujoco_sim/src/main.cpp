@@ -12,6 +12,11 @@
 #include <sensor_msgs/msg/imu.hpp>
 #include <sensor_msgs/msg/laser_scan.hpp>
 #include <std_msgs/msg/float64.hpp>
+#include <std_msgs/msg/bool.hpp>
+#include <std_msgs/msg/string.hpp>
+#include <sensor_msgs/msg/joint_state.hpp>
+#include <algorithm>
+#include <vector>
 #include <std_srvs/srv/empty.hpp>
 #include <tf2_ros/transform_broadcaster.hpp>
 
@@ -29,6 +34,49 @@ using Path = nav_msgs::msg::Path;
 using Empty = std_srvs::srv::Empty;
 using Scalar = std_msgs::msg::Float64;
 
+using Flag = std_msgs::msg::Bool;
+using Text = std_msgs::msg::String;
+using Joints = sensor_msgs::msg::JointState;
+
+SentryConfig readSentryConfig(rclcpp::Node & node) {
+  SentryConfig c;
+  auto scalar = [&](const char * key, auto & field) {
+    field = node.declare_parameter(key, field);
+  };
+  auto array = [&](const char * key, auto & field) {
+    const auto values = node.declare_parameter<std::vector<double>>(
+        key, std::vector<double>(field.begin(), field.end()));
+    if (values.size() != field.size())
+      throw std::invalid_argument(std::string("Incorrect dimension for ") + key);
+    std::copy(values.begin(), values.end(), field.begin());
+  };
+  scalar("chassis.mode", c.mode);
+  scalar("chassis.velocity_frame", c.frame);
+  scalar("chassis.max_speed", c.max_speed);
+  scalar("chassis.max_yaw_rate", c.max_yaw);
+  scalar("chassis.spin_speed", c.spin);
+  scalar("chassis.follow_kp", c.follow_kp);
+  scalar("chassis.timeout", c.timeout);
+  scalar("gimbal.big_yaw.mode", c.big_mode);
+  scalar("gimbal.big_yaw.max_velocity", c.big_rate);
+  scalar("gimbal.big_yaw.max_acceleration", c.big_accel);
+  scalar("gimbal.small_yaw.max_velocity", c.small_rate);
+  scalar("gimbal.small_yaw.max_acceleration", c.small_accel);
+  array("gimbal.small_yaw.limits", c.small);
+  array("gimbal.pitch.limits", c.pitch);
+  scalar("gimbal.pitch.max_velocity", c.pitch_rate);
+  array("gimbal.fold.limits", c.stroke);
+  scalar("gimbal.fold.duration", c.duration);
+  scalar("gimbal.fold.initial_ratio", c.initial_ratio);
+  scalar("gimbal.fold.clearance", c.clearance);
+  array("lidar.xyz", c.lidar_xyz);
+  array("lidar.rpy", c.lidar_rpy);
+  array("imu.xyz", c.imu_xyz);
+  array("imu.rpy", c.imu_rpy);
+  c.validate();
+  return c;
+}
+
 class Bridge {
  public:
   Bridge(rclcpp::Node & node, Simulation & sim, const std::string & share) : sim_(sim), tf_(node) {
@@ -36,12 +84,13 @@ class Bridge {
     imu_site_ = mj_name2id(sim.model(), mjOBJ_SITE, "imu_frame");
     if (lidar_site_ < 0 || imu_site_ < 0) throw std::runtime_error("Missing sensor sites");
     const bool scan = node.declare_parameter("map_scan", false);
-    const bool mid = node.declare_parameter("mid360", false);
+    const bool mid = node.declare_parameter("mid360", sim.sentry() != nullptr);
     if (scan || mid) scene_ = std::make_unique<LidarScene>(sim.model(), sim.data());
     if (mid) {
       mid360_ = std::make_unique<Mid360>(*scene_, share + "/patterns/mid360.bin", sim.model(), sim.data());
       mid360_->reset(lidarPose());
       livox_ = node.create_publisher<Mid360::Cloud>("/livox/lidar", 5);
+      cloud_alias_ = node.create_publisher<sensor_msgs::msg::PointCloud2>("/livox/lidar/pointcloud", rclcpp::SensorDataQoS());
       points_ = node.create_publisher<sensor_msgs::msg::PointCloud2>("/livox/points", rclcpp::SensorDataQoS());
     }
     if (scan) {
@@ -57,6 +106,7 @@ class Bridge {
         if (!paused_) sim_.setExtension(msg.data);
       });
     }
+    if (sim.sentry()) connectSentry(node, sim.sentry());
     cmd_ = node.create_subscription<Twist>("/cmd_vel", 1, [this](const Twist & msg) {
       if (!paused_) sim_.command({msg.linear.x, msg.linear.y, msg.angular.z});
     });
@@ -83,7 +133,11 @@ class Bridge {
     const rclcpp::Time stamp(tick * 1000000LL, RCL_ROS_TIME);
     if (mid360_ && tick > 0) {
       if (auto frame = mid360_->step(lidarPose())) {
-        if (points_->get_subscription_count()) points_->publish(Mid360::pointCloud(*frame));
+        if (points_->get_subscription_count() || cloud_alias_->get_subscription_count()) {
+          const auto cloud = Mid360::pointCloud(*frame);
+          if (points_->get_subscription_count()) points_->publish(cloud);
+          if (cloud_alias_->get_subscription_count()) cloud_alias_->publish(cloud);
+        }
         livox_->publish(*frame);
       }
     }
@@ -93,7 +147,8 @@ class Bridge {
       clock_->publish(msg);
     }
     if (tick % 5 == 0) {
-      tf_.sendTransform({sensorTransform(imu_site_, stamp), sensorTransform(lidar_site_, stamp)});
+      publishFrames(stamp);
+      if (joints_ && tick % 20 == 0) publishJoints(stamp);
       Imu imu;
       imu.header.stamp = stamp;
       imu.header.frame_id = "imu_frame";
@@ -146,23 +201,95 @@ class Bridge {
   }
 
  private:
-  geometry_msgs::msg::TransformStamped sensorTransform(int site, const rclcpp::Time & stamp) const {
-    const auto * d = sim_.data();
-    double inverse[4], offset[3], local[3], world[4], rotation[4];
-    mju_negQuat(inverse, d->qpos + 3);
-    mju_sub3(offset, d->site_xpos + 3 * site, d->qpos);
-    mju_rotVecQuat(local, offset, inverse);
-    mju_mat2Quat(world, d->site_xmat + 9 * site);
-    mju_mulQuat(rotation, inverse, world);
-    geometry_msgs::msg::TransformStamped msg;
+  void connectSentry(rclcpp::Node & node, Sentry * arm) {
+    joints_ = node.create_publisher<Joints>("/joint_states", 5);
+    folded_ = node.create_publisher<Scalar>("/gimbal/fold_state", 5);
+    auto number = [&](const char * topic, auto action) {
+      inputs_.push_back(node.create_subscription<Scalar>(topic, 1,
+          [this, action](const Scalar & msg) { if (!paused_) action(msg.data); }));
+    };
+    auto flag = [&](const char * topic, auto action) {
+      inputs_.push_back(node.create_subscription<Flag>(topic, 1,
+          [this, action](const Flag & msg) { if (!paused_) action(msg.data); }));
+    };
+    auto mode = [&](const char * topic, auto action) {
+      inputs_.push_back(node.create_subscription<Text>(topic, 1,
+          [this, action, logger=node.get_logger(), topic](const Text & msg) {
+            if (!paused_ && !action(msg.data))
+              RCLCPP_WARN(logger, "Invalid mode on %s: %s", topic, msg.data.c_str());
+          }));
+    };
+    mode("/chassis/mode", [arm](const std::string & s) { return arm->mode(s); });
+    flag("/chassis/spin_enable", [arm](bool on) { arm->mode(on ? "spin" : "normal"); });
+    number("/chassis/spin_speed", [arm](double x) { arm->spinSpeed(x); });
+    mode("/gimbal/big_yaw/mode", [arm](const std::string & s) { return arm->bigMode(s); });
+    number("/gimbal/big_yaw/cmd_pos", [arm](double x) { arm->yaw(true, false, x); });
+    number("/gimbal/big_yaw/cmd_vel", [arm](double x) { arm->yaw(true, true, x); });
+    number("/gimbal/small_yaw/cmd_pos", [arm](double x) { arm->yaw(false, false, x); });
+    number("/gimbal/small_yaw/cmd_vel", [arm](double x) { arm->yaw(false, true, x); });
+    number("/gimbal/pitch/cmd_pos", [arm](double x) { arm->pitch(x); });
+    flag("/gimbal/fold", [arm](bool x) { arm->fold(x ? 1 : 0); });
+    number("/gimbal/fold_ratio", [arm](double x) { arm->fold(x); });
+  }
+
+  void publishJoints(const rclcpp::Time & stamp) {
+    Joints msg;
     msg.header.stamp = stamp;
-    msg.header.frame_id = "base_link";
-    msg.child_frame_id = mj_id2name(sim_.model(), mjOBJ_SITE, site);
-    auto & t = msg.transform;
-    t.translation.x = local[0]; t.translation.y = local[1]; t.translation.z = local[2];
-    t.rotation.w = rotation[0]; t.rotation.x = rotation[1];
-    t.rotation.y = rotation[2]; t.rotation.z = rotation[3];
-    return msg;
+    const auto * m = sim_.model();
+    const auto * d = sim_.data();
+    for (int i = 0; i < m->njnt; ++i) {
+      if (m->jnt_type[i] != mjJNT_HINGE) continue;
+      msg.name.emplace_back(mj_id2name(m, mjOBJ_JOINT, i));
+      msg.position.push_back(d->qpos[m->jnt_qposadr[i]]);
+      msg.velocity.push_back(d->qvel[m->jnt_dofadr[i]]);
+      msg.effort.push_back(d->qfrc_applied[m->jnt_dofadr[i]]);
+    }
+    joints_->publish(msg);
+    Scalar state;
+    state.data = sim_.sentry()->foldRatio();
+    folded_->publish(state);
+  }
+
+  void publishFrames(const rclcpp::Time & stamp) {
+    const auto * m = sim_.model();
+    const auto * d = sim_.data();
+    std::vector<geometry_msgs::msg::TransformStamped> frames;
+    auto relative = [&](const char * parent, const double * origin, const double * orientation,
+                        const char * child, const double * position, const double * quat) {
+      double inv[4], offset[3], local[3], rotation[4];
+      mju_negQuat(inv, orientation);
+      mju_sub3(offset, position, origin);
+      mju_rotVecQuat(local, offset, inv);
+      mju_mulQuat(rotation, inv, quat);
+      auto & msg = frames.emplace_back();
+      msg.header.stamp = stamp;
+      msg.header.frame_id = parent;
+      msg.child_frame_id = child;
+      auto & t = msg.transform;
+      t.translation.x = local[0]; t.translation.y = local[1]; t.translation.z = local[2];
+      t.rotation.w = rotation[0]; t.rotation.x = rotation[1];
+      t.rotation.y = rotation[2]; t.rotation.z = rotation[3];
+    };
+    if (sim_.sentry()) {
+      const int base = mj_name2id(m, mjOBJ_BODY, "base_link");
+      for (int i = 1; i < m->nbody; ++i) {
+        if (i == base || m->body_rootid[i] != base) continue;
+        const int parent = m->body_parentid[i];
+        relative(mj_id2name(m, mjOBJ_BODY, parent), d->xpos+3*parent, d->xquat+4*parent,
+                 mj_id2name(m, mjOBJ_BODY, i), d->xpos+3*i, d->xquat+4*i);
+      }
+    }
+    double lidar[4], imu[4];
+    mju_mat2Quat(lidar, d->site_xmat+9*lidar_site_);
+    mju_mat2Quat(imu, d->site_xmat+9*imu_site_);
+    const int owner = sim_.sentry() ? m->site_bodyid[lidar_site_] : mj_name2id(m,mjOBJ_BODY,"base_link");
+    relative(mj_id2name(m,mjOBJ_BODY,owner), d->xpos+3*owner, d->xquat+4*owner,
+             "livox_frame", d->site_xpos+3*lidar_site_, lidar);
+    if (sim_.sentry())
+      relative("livox_frame", d->site_xpos+3*lidar_site_, lidar, "imu_frame", d->site_xpos+3*imu_site_, imu);
+    else
+      relative("base_link", d->qpos, d->qpos+3, "imu_frame", d->site_xpos+3*imu_site_, imu);
+    tf_.sendTransform(frames);
   }
 
   Mid360::Pose lidarPose() const {
@@ -195,6 +322,10 @@ class Bridge {
     scan_->publish(msg);
   }
 
+  std::vector<rclcpp::SubscriptionBase::SharedPtr> inputs_;
+  rclcpp::Publisher<Joints>::SharedPtr joints_;
+  rclcpp::Publisher<Scalar>::SharedPtr folded_;
+  rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr cloud_alias_;
   int imu_site_{};
   std::unique_ptr<LidarScene> scene_;
   int lidar_site_{};
@@ -224,6 +355,13 @@ void run(const rclcpp::Node::SharedPtr & node) {
   const auto share = ament_index_cpp::get_package_share_directory("ma_mujoco_sim");
   const bool exclude_ring = node->declare_parameter("exclude_cad_ring", false);
   auto look = node->declare_parameter<std::string>("appearance", "auto");
+  const auto robot = node->declare_parameter<std::string>("robot", "auto");
+  if (robot != "auto" && robot != "sentry" && robot != "fixed")
+    throw std::invalid_argument("Unknown robot: " + robot);
+  const bool moving = robot == "sentry" ||
+      (robot == "auto" && world != "clearance_fixture" && look == "auto" && !exclude_ring);
+  if (moving && (world == "clearance_fixture" || look != "auto" || exclude_ring))
+    throw std::invalid_argument("Moving MA27 requires a match or terrain world and appearance:=auto without ring override");
   if (look == "auto") look = exclude_ring ? "cad" : "original";
   if (look != "original" && look != "cad" && look != "realistic")
     throw std::invalid_argument("Unknown appearance: " + look);
@@ -234,8 +372,10 @@ void run(const rclcpp::Node::SharedPtr & node) {
   // In headless mode there is no presentation layer to load.
   auto appearance = look == "original" ? Appearance::Original : Appearance::Cad;
   if (look == "realistic" && !headless) appearance = Appearance::Realistic;
-  Simulation sim(share + "/models/" + world + ".xml", appearance);
-  RCLCPP_INFO(node->get_logger(), "appearance: %s", look.c_str());
+  const auto cfg = moving ? readSentryConfig(*node) : SentryConfig{};
+  Simulation sim(share + "/models/" + world + (moving ? "_sentry.xml" : ".xml"),
+                 appearance, moving ? &cfg : nullptr);
+  RCLCPP_INFO(node->get_logger(), "robot: %s", moving ? "articulated MA27" : look.c_str());
   std::unique_ptr<Viewer> viewer;
   if (!headless) viewer = std::make_unique<Viewer>(sim.model());
   Bridge bridge(*node, sim, share);

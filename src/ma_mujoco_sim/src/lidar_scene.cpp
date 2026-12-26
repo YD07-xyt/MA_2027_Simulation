@@ -6,9 +6,11 @@
 #include <stdexcept>
 #include <string_view>
 
-LidarScene::LidarScene(const mjModel * m, const mjData * d, int sensor_site) {
+LidarScene::LidarScene(const mjModel * m, const mjData * d, int sensor_site, int local_body) {
+  if (local_body >= m->nbody || (local_body >= 0 && sensor_site < 0))
+    throw std::invalid_argument("Invalid optical mask body");
   if (sensor_site >= m->nsite) throw std::invalid_argument("Invalid sensor site");
-  const int body = sensor_site < 0 ? 0 : m->site_bodyid[sensor_site];
+  const int body = local_body >= 0 ? local_body : (sensor_site < 0 ? 0 : m->site_bodyid[sensor_site]);
   // The material study carries B's original optical geometry in hidden group 5.
   // Never index both the reference surface and its styled copy.
   int optical_group = 0;
@@ -46,20 +48,33 @@ LidarScene::LidarScene(const mjModel * m, const mjData * d, int sensor_site) {
       double local[] = {src[0], src[1], src[2]}, world[3];
       mju_mulMatVec3(world, d->geom_xmat + 9 * i, local);
       mju_addTo3(world, d->geom_xpos + 3 * i);
-      std::copy_n(world, 3, vertices + 3 * j);
+      if (local_body >= 0) {
+        mju_subFrom3(world, d->xpos + 3*body);
+        mju_mulMatTVec3(local, d->xmat + 9*body, world);
+      }
+      std::copy_n(local_body >= 0 ? local : world, 3, vertices + 3*j);
     }
     std::copy_n(m->mesh_face + 3 * m->mesh_faceadr[mesh], nf * 3, faces);
     rtcCommitGeometry(geom.get());
     rtcAttachGeometry(scene_.get(), geom.get());
     ++count;
   }
-  if (!count) throw std::runtime_error(sensor_site < 0 ? "No static map meshes" : "No robot surfaces");
+  if (!count && sensor_site < 0) {
+    for (int i=0; i<m->ngeom; ++i) {
+      if (m->geom_bodyid[i] != 0 || m->geom_type[i] != mjGEOM_BOX || !m->geom_contype[i]) continue;
+      auto & box = terrain_.emplace_back();
+      mju_copy3(box.pos.data(), d->geom_xpos+3*i);
+      mju_copy3(box.size.data(), m->geom_size+3*i);
+      std::copy_n(d->geom_xmat+9*i, 9, box.rotation.begin());
+    }
+  }
+  if (!count && terrain_.empty()) throw std::runtime_error(sensor_site < 0 ? "No static map meshes" : "No robot surfaces");
   rtcCommitScene(scene_.get());
   if (rtcGetDeviceError(device_.get()) != RTC_ERROR_NONE)
     throw std::runtime_error("Failed to build static map BVH");
 }
 
-std::vector<float> LidarScene::ranges(const std::vector<Ray> & rays, float max_range) const {
+std::vector<float> LidarScene::ranges(const std::vector<Ray> & rays, float max_range, float min_range) const {
   if (!std::isfinite(max_range) || max_range <= 0) throw std::invalid_argument("Invalid ray limit");
   if (rays.empty()) return {};
   std::vector<RTCRayHit> batch(rays.size());
@@ -71,6 +86,7 @@ std::vector<float> LidarScene::ranges(const std::vector<Ray> & rays, float max_r
     auto & r = batch[i].ray;
     r.org_x = o[0]; r.org_y = o[1]; r.org_z = o[2];
     r.dir_x = v[0] / length; r.dir_y = v[1] / length; r.dir_z = v[2] / length;
+    r.tnear = min_range;
     r.tfar = max_range;
     r.mask = ~0u;
     batch[i].hit.geomID = RTC_INVALID_GEOMETRY_ID;
@@ -83,5 +99,14 @@ std::vector<float> LidarScene::ranges(const std::vector<Ray> & rays, float max_r
   for (const auto & hit : batch)
     result.push_back(hit.hit.geomID == RTC_INVALID_GEOMETRY_ID
                          ? std::numeric_limits<float>::infinity() : hit.ray.tfar);
+  for (const auto & box : terrain_) {
+    for (size_t i=0; i<rays.size(); ++i) {
+      auto dir = rays[i].direction;
+      mju_normalize3(dir.data());
+      const double t = mju_rayGeom(box.pos.data(), box.rotation.data(), box.size.data(),
+                                   rays[i].origin.data(), dir.data(), mjGEOM_BOX);
+      if (t >= min_range && t < max_range && t < result[i]) result[i] = t;
+    }
+  }
   return result;
 }
