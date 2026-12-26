@@ -10,6 +10,7 @@ struct SentryConfig {
   using Vec = std::array<double, 3>;
   std::string mode{"normal"}, frame{"big_yaw_link"}, big_mode{"hold_world"};
   double max_speed{2}, max_yaw{10}, spin{6}, follow_kp{4}, timeout{.2};
+  double key_speed{1}, key_turn{2}, mouse_yaw{.003}, mouse_pitch{.002};
   double big_rate{12}, big_accel{40}, small_rate{5}, small_accel{20}, pitch_rate{2};
   Pair small{-1.57, 1.57}, pitch{-.26, .52}, stroke{0, 1.39};
   double duration{1.5}, initial_ratio{0}, clearance{.60};
@@ -30,6 +31,13 @@ class Sentry {
   void yaw(bool big, bool velocity, double value);
   void pitch(double value);
   void fold(double ratio);
+  bool manual() const { return manual_; }
+  const std::string & chassisMode() const { return mode_; }
+  double heading() const;
+  void setManual(bool enabled);
+  void manualDrive(int forward, int left, int turn, bool fast);
+  void manualLook(double dx, double dy, bool small);
+  void centerGimbal();
   double targetRatio() const { return ratio_; }
   double foldRatio() const;
   double position(const char * name) const;
@@ -41,7 +49,6 @@ class Sentry {
     bool velocity{};
   };
   Axis axis(const char * name) const;
-  double heading() const;
   double servo(Axis & a, double rate, double limit, double acceleration);
   const mjModel * m_;
   mjData * d_;
@@ -51,6 +58,7 @@ class Sentry {
   std::array<Axis, 4> wheel_;
   std::array<int, 4> support_;
   std::string mode_, big_mode_;
+  bool manual_{};
   Command cmd_{};
   double until_{}, spin_{}, hold_{}, ratio_{}, pitch_goal_{};
 };

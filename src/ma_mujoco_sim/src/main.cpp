@@ -50,6 +50,10 @@ SentryConfig readSentryConfig(rclcpp::Node & node) {
       throw std::invalid_argument(std::string("Incorrect dimension for ") + key);
     std::copy(values.begin(), values.end(), field.begin());
   };
+  scalar("teleop.speed", c.key_speed);
+  scalar("teleop.turn_rate", c.key_turn);
+  scalar("teleop.mouse_sensitivity", c.mouse_yaw);
+  scalar("teleop.pitch_sensitivity", c.mouse_pitch);
   scalar("chassis.mode", c.mode);
   scalar("chassis.velocity_frame", c.frame);
   scalar("chassis.max_speed", c.max_speed);
@@ -108,10 +112,11 @@ class Bridge {
     }
     if (sim.sentry()) connectSentry(node, sim.sentry());
     cmd_ = node.create_subscription<Twist>("/cmd_vel", 1, [this](const Twist & msg) {
-      if (!paused_) sim_.command({msg.linear.x, msg.linear.y, msg.angular.z});
+      if (acceptMotion()) sim_.command({msg.linear.x, msg.linear.y, msg.angular.z});
     });
     pause_ = node.create_service<Empty>("/sim/pause", [this](Empty::Request::SharedPtr, Empty::Response::SharedPtr) {
       paused_ = true;
+      if (auto * arm = sim_.sentry()) arm->setManual(false);
       sim_.command({});
     });
     resume_ = node.create_service<Empty>("/sim/resume", [this](Empty::Request::SharedPtr, Empty::Response::SharedPtr) {
@@ -201,28 +206,33 @@ class Bridge {
   }
 
  private:
+  bool acceptMotion() const {
+    return !paused_ && !(sim_.sentry() && sim_.sentry()->manual());
+  }
+
   void connectSentry(rclcpp::Node & node, Sentry * arm) {
     joints_ = node.create_publisher<Joints>("/joint_states", 5);
     folded_ = node.create_publisher<Scalar>("/gimbal/fold_state", 5);
     auto number = [&](const char * topic, auto action) {
       inputs_.push_back(node.create_subscription<Scalar>(topic, 1,
-          [this, action](const Scalar & msg) { if (!paused_) action(msg.data); }));
+          [this, action](const Scalar & msg) { if (acceptMotion()) action(msg.data); }));
     };
     auto flag = [&](const char * topic, auto action) {
       inputs_.push_back(node.create_subscription<Flag>(topic, 1,
-          [this, action](const Flag & msg) { if (!paused_) action(msg.data); }));
+          [this, action](const Flag & msg) { if (acceptMotion()) action(msg.data); }));
     };
-    auto mode = [&](const char * topic, auto action) {
+    auto mode = [&](const char * topic, auto action, bool chassis) {
       inputs_.push_back(node.create_subscription<Text>(topic, 1,
-          [this, action, logger=node.get_logger(), topic](const Text & msg) {
-            if (!paused_ && !action(msg.data))
+          [this, action, logger=node.get_logger(), topic, chassis, arm](const Text & msg) {
+            if (chassis && msg.data == "stop" && arm->manual()) arm->setManual(false);
+            if (acceptMotion() && !action(msg.data))
               RCLCPP_WARN(logger, "Invalid mode on %s: %s", topic, msg.data.c_str());
           }));
     };
-    mode("/chassis/mode", [arm](const std::string & s) { return arm->mode(s); });
+    mode("/chassis/mode", [arm](const std::string & s) { return arm->mode(s); }, true);
     flag("/chassis/spin_enable", [arm](bool on) { arm->mode(on ? "spin" : "normal"); });
     number("/chassis/spin_speed", [arm](double x) { arm->spinSpeed(x); });
-    mode("/gimbal/big_yaw/mode", [arm](const std::string & s) { return arm->bigMode(s); });
+    mode("/gimbal/big_yaw/mode", [arm](const std::string & s) { return arm->bigMode(s); }, false);
     number("/gimbal/big_yaw/cmd_pos", [arm](double x) { arm->yaw(true, false, x); });
     number("/gimbal/big_yaw/cmd_vel", [arm](double x) { arm->yaw(true, true, x); });
     number("/gimbal/small_yaw/cmd_pos", [arm](double x) { arm->yaw(false, false, x); });

@@ -55,6 +55,42 @@ TEST(Sentry, LimitsAndExtrinsics) {
   }
 }
 
+TEST(Sentry, ManualControlAndRelease) {
+  Simulation sim(MODELS "/test_terrain_sentry.xml");
+  auto * arm = sim.sentry();
+  ASSERT_NE(arm, nullptr);
+  const int dome = mj_name2id(sim.model(), mjOBJ_GEOM, "mid360_glass");
+  ASSERT_GE(dome, 0);
+  EXPECT_EQ(sim.model()->geom_bodyid[dome], mj_name2id(sim.model(), mjOBJ_BODY, "big_yaw_link"));
+  run(sim, 300);
+  arm->setManual(true);
+  EXPECT_TRUE(arm->manual());
+  const double start = sim.data()->qpos[0];
+  for (int i = 0; i < 350; ++i) {
+    if (i % 16 == 0) arm->manualDrive(1, 0, 0, false);
+    sim.step();
+  }
+  EXPECT_GT(sim.data()->qpos[0], start + .10);
+  arm->manualDrive(0, 0, 0, false);
+  arm->manualLook(-100, -50, false);
+  arm->manualLook(100, 0, true);
+  run(sim, 1500);
+  EXPECT_NEAR(arm->heading(), .30, .06);
+  EXPECT_NEAR(arm->position("small_yaw_joint"), -.30, .05);
+  EXPECT_NEAR(arm->position("pitch_joint")-arm->position("fold_joint"), .10, .04);
+  arm->mode("spin");
+  run(sim, 1000);
+  EXPECT_GT(sim.velocity()[2], 3.);
+  arm->setManual(false);
+  EXPECT_FALSE(arm->manual());
+  EXPECT_EQ(arm->chassisMode(), "normal");
+  run(sim, 1500);
+  EXPECT_NEAR(sim.velocity()[2], 0, .15);
+  arm->setManual(true);
+  sim.reset();
+  EXPECT_FALSE(arm->manual());
+}
+
 TEST(Sentry, SpinWhileTrackingStraightAndReset) {
   Simulation sim(MODELS "/test_terrain_sentry.xml");
   auto * arm = sim.sentry();

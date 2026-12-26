@@ -1,6 +1,8 @@
 #include "viewer.hpp"
 
 #include <GLFW/glfw3.h>
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <stdexcept>
 
@@ -25,10 +27,26 @@ Viewer::Viewer(const mjModel * model) : model_(model) {
   mjr_defaultContext(&context_);
   mjr_makeContext(model, &context_, mjFONTSCALE_150);
   glfwSetWindowUserPointer(window_, this);
+  glfwSetWindowFocusCallback(window_, [](GLFWwindow * win, int focused) {
+    if (!focused) static_cast<Viewer *>(glfwGetWindowUserPointer(win))->lost_focus_ = true;
+  });
   glfwSetKeyCallback(window_, [](GLFWwindow * win, int key, int, int action, int) {
     if (action != GLFW_PRESS) return;
     auto * v = static_cast<Viewer *>(glfwGetWindowUserPointer(win));
+    if (key == GLFW_KEY_ESCAPE) {
+      if (v->captured_) v->keys_.escape = true;
+      else glfwSetWindowShouldClose(win, GLFW_TRUE);
+    }
+    if (key == GLFW_KEY_H) v->help_ = !v->help_;
+    if (key == GLFW_KEY_L && mj_name2id(v->model_, mjOBJ_MESH, "mid360_dome") >= 0)
+      v->radar_view_ = !v->radar_view_;
+    if (key == GLFW_KEY_M) v->keys_.manual = true;
+    if (key == GLFW_KEY_G) v->keys_.spin = true;
+    if (key == GLFW_KEY_X) v->keys_.follow = true;
+    if (key == GLFW_KEY_R) v->keys_.center = true;
+    if (key == GLFW_KEY_SPACE) v->keys_.brake = true;
     if (key == GLFW_KEY_F) {
+      v->radar_view_ = false;
       const bool follow = v->camera_.type != mjCAMERA_TRACKING;
       v->camera_.type = follow ? mjCAMERA_TRACKING : mjCAMERA_FREE;
       v->camera_.trackbodyid = mj_name2id(v->model_, mjOBJ_BODY, "base_link");
@@ -46,6 +64,10 @@ Viewer::Viewer(const mjModel * model) : model_(model) {
   });
   glfwSetScrollCallback(window_, [](GLFWwindow * win, double, double dy) {
     auto * v = static_cast<Viewer *>(glfwGetWindowUserPointer(win));
+    if (v->radar_view_) {
+      v->radar_distance_ = std::clamp(v->radar_distance_ * std::exp(-.1*dy), .16, 1.2);
+      return;
+    }
     mjv_moveCamera(v->model_, mjMOUSE_ZOOM, 0, -0.05 * dy, &v->scene_, &v->camera_);
   });
 }
@@ -57,29 +79,100 @@ Viewer::~Viewer() {
   glfwTerminate();
 }
 
+void Viewer::updateControls(Sentry * arm, bool paused, double x, double y) {
+  const auto key = keys_;
+  keys_ = {};
+  const bool inactive = lost_focus_ || !glfwGetWindowAttrib(window_, GLFW_FOCUSED) ||
+                        glfwGetWindowAttrib(window_, GLFW_ICONIFIED) || paused;
+  lost_focus_ = false;
+  if (!arm) return;
+  if (captured_ && (inactive || !arm->manual() || key.manual || key.escape)) {
+    // Reset or ROS stop can revoke control between two draws.
+    arm->setManual(false);
+    radar_view_ = false;
+    captured_ = braking_ = false;
+    camera_ = saved_camera_;
+    glfwSetInputMode(window_, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+    return;
+  }
+  if (!captured_) {
+    if (!key.manual || inactive) return;
+    arm->setManual(true);
+    radar_view_ = false;
+    captured_ = true;
+    saved_camera_ = camera_;
+    camera_.type = mjCAMERA_TRACKING;
+    camera_.trackbodyid = mj_name2id(model_, mjOBJ_BODY, "base_link");
+    camera_.distance = 1.65;
+    camera_.elevation = -26;
+    glfwSetInputMode(window_, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+    return;
+  }
+  auto down = [this](int k) { return glfwGetKey(window_, k) == GLFW_PRESS; };
+  const int forward = down(GLFW_KEY_W) - down(GLFW_KEY_S);
+  const int left = down(GLFW_KEY_A) - down(GLFW_KEY_D);
+  const int turn = down(GLFW_KEY_Q) - down(GLFW_KEY_E);
+  if (key.brake || down(GLFW_KEY_SPACE)) braking_ = true;
+  if (braking_) {
+    arm->mode("normal");
+    arm->command({});
+    braking_ = down(GLFW_KEY_SPACE) || down(GLFW_KEY_W) || down(GLFW_KEY_S) ||
+               down(GLFW_KEY_A) || down(GLFW_KEY_D) || down(GLFW_KEY_Q) || down(GLFW_KEY_E);
+  } else {
+    if (key.spin) arm->mode(arm->chassisMode() == "spin" ? "normal" : "spin");
+    if (key.follow) arm->mode(arm->chassisMode() == "follow" ? "normal" : "follow");
+    arm->manualDrive(forward, left, turn, down(GLFW_KEY_LEFT_SHIFT) || down(GLFW_KEY_RIGHT_SHIFT));
+  }
+  if (key.center) arm->centerGimbal();
+  else arm->manualLook(x-x_, y-y_, glfwGetMouseButton(window_, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS);
+}
+
 bool Viewer::draw(Simulation & sim, bool paused) {
   glfwPollEvents();
-  if (toggle_extension_ && !paused) {
+  double x, y;
+  glfwGetCursorPos(window_, &x, &y);
+  const bool previous = captured_;
+  updateControls(sim.sentry(), paused, x, y);
+  if (previous != captured_) glfwGetCursorPos(window_, &x, &y);
+  if (toggle_extension_ && !paused && glfwGetWindowAttrib(window_, GLFW_FOCUSED)) {
     if (auto * arm = sim.sentry()) arm->fold(arm->targetRatio() < .5 ? 1 : 0);
     else sim.setExtension(sim.extensionTarget() < .5 ? 1 : 0);
   }
   toggle_extension_ = false;
-  if (glfwWindowShouldClose(window_) || glfwGetKey(window_, GLFW_KEY_ESCAPE)) return false;
+  if (glfwWindowShouldClose(window_)) return false;
   mjrRect viewport{};
   glfwGetFramebufferSize(window_, &viewport.width, &viewport.height);
   if (!viewport.width || !viewport.height) return true;
-  double x, y;
-  glfwGetCursorPos(window_, &x, &y);
   const bool rotate = glfwGetMouseButton(window_, GLFW_MOUSE_BUTTON_LEFT);
-  if (rotate || glfwGetMouseButton(window_, GLFW_MOUSE_BUTTON_RIGHT)) {
+  if (!captured_ && !previous && !radar_view_ &&
+      (rotate || glfwGetMouseButton(window_, GLFW_MOUSE_BUTTON_RIGHT))) {
     mjv_moveCamera(sim.model(), rotate ? mjMOUSE_ROTATE_V : mjMOUSE_MOVE_V,
                    (x-x_) / viewport.height, (y-y_) / viewport.height, &scene_, &camera_);
   }
   x_ = x;
   y_ = y;
+  const double heading_deg = sim.sentry() ? sim.sentry()->heading() * 180. / std::acos(-1.) : 0.;
+  if (captured_ && camera_.type == mjCAMERA_TRACKING)
+    camera_.azimuth = heading_deg;
   if (camera_.type == mjCAMERA_TRACKING)
     mju_copy3(camera_.lookat, sim.data()->xpos + 3 * camera_.trackbodyid);
-  mjv_updateScene(sim.model(), sim.data(), &options_, nullptr, &camera_, mjCAT_ALL, &scene_);
+  // Inspect the actual CAD housing from the outboard (+Y) side of big yaw.
+  // Use a separate camera so zooming here does not change the operator view.
+  mjvCamera closeup{};
+  mjvCamera * active = &camera_;
+  if (radar_view_ && sim.sentry()) {
+    const int dome = mj_name2id(model_, mjOBJ_GEOM, "mid360_glass");
+    if (dome >= 0) {
+      mjv_defaultCamera(&closeup);
+      mju_copy3(closeup.lookat, sim.data()->geom_xpos + 3*dome);
+      closeup.lookat[2] -= .015;
+      closeup.distance = radar_distance_;
+      closeup.azimuth = heading_deg - 68.;
+      closeup.elevation = -24;
+      active = &closeup;
+    }
+  }
+  mjv_updateScene(sim.model(), sim.data(), &options_, nullptr, active, mjCAT_ALL, &scene_);
   mjr_render(viewport, &scene_, &context_);
   char status[144];
   std::snprintf(status, sizeof(status), "%s   %.2f s     x %.2f   y %.2f   z %.3f m",
@@ -98,6 +191,22 @@ bool Viewer::draw(Simulation & sim, bool paused) {
   const char * label = finish ? "MA27 B | realistic" : (no_ring ? "MA27 B | CAD" : "MA27 A | original CAD");
   mjr_overlay(mjFONT_NORMAL, mjGRID_TOPLEFT, viewport, status,
               (sim.hasExtension() || sim.sentry()) ? lift : label, &context_);
+  if (auto * arm = sim.sentry()) {
+    char manual[180];
+    std::snprintf(manual, sizeof(manual), "MANUAL  |  %s  |  %s  |  pitch %.2f rad  |  H help  |  M release",
+                  braking_ ? "BRAKE" : arm->chassisMode().c_str(),
+                  glfwGetMouseButton(window_, GLFW_MOUSE_BUTTON_RIGHT) ? "Small yaw" : "Big yaw",
+                  arm->position("pitch_joint") - arm->position("fold_joint"));
+    mjr_overlay(mjFONT_NORMAL, mjGRID_BOTTOMLEFT, viewport,
+                captured_ ? manual : "ROS 2  |  M keyboard + mouse  |  L Mid-360  |  H help", "", &context_);
+    if (radar_view_)
+      mjr_overlay(mjFONT_NORMAL, mjGRID_BOTTOMRIGHT, viewport, "Mid-360 | L back", "", &context_);
+    if (help_)
+      mjr_overlay(mjFONT_NORMAL, mjGRID_TOPRIGHT, viewport,
+                  "M\nWASD / Shift\nQ E\nG / X\nSpace\nMouse X / Y\nRMB + X\nR / T\nF / Wheel\nL\nEsc",
+                  "Take / release\nMove / fast\nTurn base\nSpin / follow\nBrake\nBig yaw / pitch\nSmall yaw\nCenter / fold\nView / zoom\nMid-360\nRelease / exit",
+                  &context_);
+  }
   glfwSwapBuffers(window_);
   return true;
 }

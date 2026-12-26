@@ -11,8 +11,12 @@
     <material name="dark" rgba=".105 .14 .19 1"/>
     <material name="accent" rgba=".94 .27 .07 1"/>
     <material name="rubber" rgba=".04 .05 .06 1"/>
+    <material name="lidar_glass" rgba=".025 .09 .12 1" specular=".95" shininess=".82"/>
+    <material name="lidar_case" rgba="1 .38 .055 1" specular=".32" emission=".12"/>
     <mesh name="sentry_chassis" file="robots/ma27/moving/chassis.msh" inertia="shell"/>
     <mesh name="sentry_yaw1" file="robots/ma27/moving/yaw1.msh" inertia="shell"/>
+    <mesh name="mid360_dome" file="robots/ma27/moving/mid360_dome.msh" inertia="shell"/>
+    <mesh name="mid360_housing" file="robots/ma27/moving/mid360_housing.msh" inertia="shell"/>
     <mesh name="sentry_yaw2" file="robots/ma27/moving/yaw2.msh" inertia="shell"/>
     <mesh name="sentry_p1_1" file="robots/ma27/moving/p1_1.msh" inertia="shell"/>
     <mesh name="sentry_p1_2" file="robots/ma27/moving/p1_2.msh" inertia="shell"/>
@@ -33,6 +37,8 @@
         <joint name="big_yaw_joint" axis="0 0 1" armature=".015" damping=".015"/>
         <inertial mass="3.5" pos="0 0 .062" diaginertia=".048 .048 .083"/>
         <geom class="visual" mesh="sentry_yaw1"/>
+        <geom class="visual" name="mid360_glass" mesh="mid360_dome" material="lidar_glass"/>
+        <geom class="visual" mesh="mid360_housing" material="lidar_case"/>
         <geom class="envelope" type="cylinder" pos="0 0 .065" size=".245 .060"/>
         <site name="livox_frame" pos=".013 .222 .113" size=".001" rgba="0 0 0 0"/>
         <site name="imu_frame" pos=".024 .231 .064" size=".001" rgba="0 0 0 0"/>
@@ -52,8 +58,9 @@
               <joint name="pitch_joint" axis="0 -1 0" limited="true" range="-15 110" armature=".008"/>
               <inertial mass=".829" pos=".092 -.07 0" diaginertia=".0025 .012 .013"/>
               <geom class="visual" mesh="sentry_p2" material="dark" pos=".048784 0 .008035" quat="0.707106781 0.000000000 0.000000000 -0.707106781"/>
-              <geom class="envelope" pos=".095 -.07 .004" size=".14 .073 .041"/>
-              <geom class="envelope" pos=".41 -.07 0" size=".183 .02 .02"/>
+              <geom class="envelope" pos=".0785 -.07 .004" size=".1335 .073 .041"/>
+              <geom class="envelope" type="capsule" size=".0085"
+                    fromto=".209 -.087 .001335 .253407 -.087 .001335"/>
             </body>
           </body>
           <body name="follower_link" pos=".067525 -.0718 .038">

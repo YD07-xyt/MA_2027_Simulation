@@ -8,7 +8,7 @@ RoboMaster 2027 哨兵导航仿真。在 **RMUL 2027 3V3**、**RMUC 2027** 和�
 
 本分支默认加载可动装配，并启用 Mid-360。支持四轮全向运动、小陀螺、大小 yaw 独立控制、世界航向保持、俯仰和折叠。雷达与内置 IMU 固定在大 yaw 上。仿真参数与机械估算值见 [sentry.yaml](src/ma_mujoco_sim/config/sentry.yaml)。
 
-**[启动、ROS 2 控制示例、标定与验收](docs/mujoco/sentry.md)**。按 T 切换折叠，F 跟随，C 查看碰撞体。按下方首次运行步骤构建后，可用以下命令进入 RMUC2027。
+**[启动、键鼠操作、ROS 2 控制示例、标定与验收](docs/mujoco/sentry.md)**。点击仿真窗口后按 M 接管，WASD 移动，鼠标控制大 yaw 和俯仰，按住右键横移控制小 yaw。G 切换小陀螺，空格制动，T 折叠，L 查看雷达，H 查看按键。再次按 M 交还 ROS 2。按下方首次运行步骤构建后，可用以下命令进入 RMUC2027。
 
 ```bash
 ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 robot:=sentry

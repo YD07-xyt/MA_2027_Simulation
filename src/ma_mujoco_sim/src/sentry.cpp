@@ -34,7 +34,8 @@ void SentryConfig::validate() const {
   if (!validMode(mode) || !validBig(big_mode) ||
       (frame != "world" && frame != "base_link" && frame != "big_yaw_link"))
     throw std::invalid_argument("Invalid MA27 mode or velocity_frame");
-  for (double x : {max_speed,max_yaw,follow_kp,timeout,big_rate,big_accel,small_rate,
+  for (double x : {key_speed,key_turn,mouse_yaw,mouse_pitch,
+                   max_speed,max_yaw,follow_kp,timeout,big_rate,big_accel,small_rate,
                    small_accel,pitch_rate,duration})
     if (!std::isfinite(x) || x <= 0) throw std::invalid_argument("Expected positive MA27 gains, rates and durations");
   for (auto v : {lidar_xyz,lidar_rpy,imu_xyz,imu_rpy})
@@ -93,6 +94,7 @@ double Sentry::foldRatio() const {
 }
 
 void Sentry::reset() {
+  manual_ = false;
   mode_ = cfg_.mode;
   spin_ = cfg_.spin;
   cmd_ = {};
@@ -146,6 +148,44 @@ void Sentry::command(Command target) {
   until_ = d_->time + cfg_.timeout;
 }
 
+void Sentry::setManual(bool enabled) {
+  if (manual_ == enabled) return;
+  manual_ = enabled;
+  // Neither controller inherits a latched spin, velocity or stale Twist.
+  mode("normal");
+  command({});
+  bigMode("hold_world");
+  yaw(false, false, std::clamp(d_->qpos[small_.q], cfg_.small[0], cfg_.small[1]));
+  pitch(d_->qpos[pitch_.q] - d_->qpos[fold_.q]);
+}
+
+void Sentry::manualDrive(int forward, int left, int turn, bool fast) {
+  if (!manual_) return;
+  const double speed = fast ? cfg_.max_speed : std::min(cfg_.max_speed, cfg_.key_speed);
+  const double scale = speed / std::max(1., std::hypot(forward, left));
+  command({scale*forward, scale*left, cfg_.key_turn*turn});
+}
+
+void Sentry::manualLook(double dx, double dy, bool small) {
+  if (!manual_ || !std::isfinite(dx) || !std::isfinite(dy)) return;
+  // Accumulate target angles, not velocities. Releasing the mouse holds the
+  // new direction even when the chassis keeps spinning.
+  if (!small) hold_ = wrap(hold_ - dx*cfg_.mouse_yaw);
+  const double target = cfg_.stroke[1] - ratio_*(cfg_.stroke[1]-cfg_.stroke[0]);
+  if (target <= cfg_.clearance || d_->qpos[fold_.q] < cfg_.clearance) return;
+  if (small)
+    yaw(false, false, std::clamp(small_.target - dx*cfg_.mouse_yaw, cfg_.small[0], cfg_.small[1]));
+  pitch(pitch_goal_ - dy*cfg_.mouse_pitch);
+}
+
+void Sentry::centerGimbal() {
+  if (!manual_) return;
+  const auto * r = d_->xmat + 9*base_;
+  hold_ = std::atan2(r[3], r[0]);
+  yaw(false, false, 0.);
+  pitch(0.);
+}
+
 // Slew the requested velocity, never overwrite joint state during integration.
 double Sentry::servo(Axis & a, double rate, double limit, double acceleration) {
   a.rate += bound(bound(rate, limit)-a.rate, acceleration*m_->opt.timestep);
@@ -163,8 +203,8 @@ void Sentry::step(ContactDrive & drive, const std::array<double, 6> & v) {
   if (mode_ == "spin") cmd.yaw = spin_;
   if (mode_ == "follow") cmd.yaw = cfg_.follow_kp * wrap(yaw);
   if (mode_ == "stop") cmd = {};
-  const bool world = cfg_.frame == "world";
-  const bool turret = cfg_.frame == "big_yaw_link";
+  const bool world = !manual_ && cfg_.frame == "world";
+  const bool turret = manual_ || cfg_.frame == "big_yaw_link";
   const double angle = world ? -base_heading : (turret ? yaw : 0.);
   const double c = std::cos(angle), s = std::sin(angle);
   drive.command({c*cmd.x-s*cmd.y, s*cmd.x+c*cmd.y, cmd.yaw}, d_->time,

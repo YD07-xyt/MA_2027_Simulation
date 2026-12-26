@@ -1,5 +1,10 @@
 ma_mujoco_sim:
   ros__parameters:
+    teleop:
+      speed: 1.0                # WASD, m/s. Shift uses chassis.max_speed.
+      turn_rate: 2.0            # Q/E, rad/s
+      mouse_sensitivity: 0.003  # rad per cursor unit
+      pitch_sensitivity: 0.002
     chassis:
       mode: normal                 # normal / spin / follow / stop
       velocity_frame: big_yaw_link # base_link / big_yaw_link / world

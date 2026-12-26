@@ -12,7 +12,31 @@ ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 robot:=sentry mid
 
 默认场地是 RMUL2027。可选 RMUC2027 或 test_terrain。按 F 跟随、T 折叠或展开、C 显示碰撞体。无显示器时加 `headless:=true`。使用 `robot:=fixed` 回到旧固定模型。显式选择旧版 appearance 或 exclude_cad_ring 时，robot:=auto 也会加载固定模型。clearance_fixture 独立保留合成升降车，不能用于评估真实连杆。
 
-## 试车
+## 键鼠操作
+
+在活动哨兵的图形窗口按 **M** 接管。鼠标会隐藏，视角跟随大 yaw。初始为 ROS 2 模式，鼠标拖动仍控制观察相机。H 切换帮助。
+
+| 按键 | 动作 |
+|---|---|
+| W / S，A / D | 沿大 yaw 朝向前后移动、左右平移。斜向按合速度限幅 |
+| Shift | 按住时使用 chassis.max_speed |
+| Q / E | 普通模式下底盘逆时针、顺时针旋转 |
+| G / X | 切换小陀螺、底盘跟随大 yaw。再次按对应键回到普通模式 |
+| 空格 | 取消自转与跟随并制动。松开运动键再重新按下才能移动 |
+| 鼠标左右 / 上下 | 调整大 yaw 世界航向 / 净俯仰。停止移动鼠标后保持目标 |
+| 按住右键左右移动 | 只调整小 yaw 水平角。低位折叠时小 yaw 和俯仰自动回中 |
+| R / T | 将大 yaw 对齐当前底盘航向并让小 yaw、俯仰归零 / 切换折叠 |
+| L / 滚轮 | 查看或退出 Mid-360 外观特写 / 缩放。特写跟随大 yaw 上的雷达圆罩 |
+| F / C / V | 跟随或全场 / 碰撞体 / 场馆布景 |
+| M / Esc | 手动时释放鼠标、停止手动底盘运动并交还 ROS 2。观察状态按 Esc 关闭 |
+
+手动模式在仿真进程内直接驱动控制器，不向 ROS 2 话题回发指令。接管时忽略外部运动命令，保留传感器、状态输出和服务。`/chassis/mode` 的 `stop` 可立即中断接管。失焦、最小化、暂停或重置也会退出手动模式。交还后新的 ROS 2 指令可立即生效。折叠目标在普通交接时保留。
+
+YAML 的 `teleop.speed`、`turn_rate`、`mouse_sensitivity` 和 `pitch_sensitivity` 分别控制普通移速、底盘转速、鼠标水平与俯仰灵敏度。小陀螺使用 `chassis.spin_speed`。键鼠始终按大 yaw 方向平移，ROS 2 仍使用 `chassis.velocity_frame`。
+
+活动装配移除了大 yaw 的 CAD 白色参考环，Mid-360 采用橙色外壳和深色圆罩。P2 管件从 500 mm 缩短至 160 mm，外露约 50 mm，碰撞代理同步缩短。尺寸和配色用于仿真显示，未改变传感器外参。固定版原装配继续用于对照。
+
+## ROS 2 试车
 
 另开终端并加载 ROS 和 install/setup.bash。推荐先测试原地自转和大 yaw 稳向，再测试平移。
 
@@ -53,7 +77,7 @@ ros2 service call /sim/reset std_srvs/srv/Empty '{}'
 | /gimbal/pitch/cmd_pos | std_msgs/Float64 | 相对小 yaw 的净俯仰，正值抬头。实际净角为 pitch_joint 减 fold_joint |
 | /gimbal/fold、fold_ratio | std_msgs/Bool、Float64 | true 或 1 收拢，false 或 0 展开，允许中间值。进入低位前自动回中小 yaw 和俯仰，展开后恢复上次目标 |
 
-暂停时拒收运动命令并清空 Twist。恢复后仍保留模式和关节目标。重置清除历史命令和雷达采样进度，按启动参数复位。底盘 stop 只制动底盘。切到 follow 时建议大 yaw 配合 hold_world，避免用固定非零相对角持续驱动底盘旋转。
+ROS 2 控制时暂停会拒收运动命令并清空 Twist。恢复后仍保留模式和关节目标。重置清除历史命令和雷达采样进度，按启动参数复位。切到 follow 时建议大 yaw 配合 hold_world，避免用固定非零相对角持续驱动底盘旋转。
 
 | 输出 | 频率（仿真时间） | 数据 |
 |---|---:|---|
