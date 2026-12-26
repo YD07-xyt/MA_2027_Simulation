@@ -16,13 +16,15 @@ ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 robot:=sentry tea
 
 两张比赛地图默认红蓝各 3 台 MA27。带 **NAV** 的车独占 `/cmd_vel`、键鼠、云台和传感器接口，其余 5 台按 [teams.yaml](src/ma_mujoco_sim/config/teams.yaml) 循环巡逻。启动时可选 `red1` 到 `red3` 或 `blue1` 到 `blue3`。按 N 切换车号显示。单车模式加 `teams:=false`。[巡逻参数与整圈验收](docs/mujoco/sentry.md#3v3-巡逻)
 
+六车场景卡顿时用 `profile:=true` 查看显卡、FPS、仿真实时率和分项耗时。详见[流畅度与性能诊断](docs/mujoco/sentry.md#流畅度与性能诊断)。
+
 ## 首次运行
 
 以下命令在仓库根目录执行，目标环境为 Ubuntu 22.04、ROS 2 Humble、Python 3.10。示例使用 Bash；Zsh 用户将 `setup.bash` 换成 `setup.zsh`。
 
 ```bash
 source /opt/ros/humble/setup.bash
-sudo apt install build-essential cmake python3-pip python3-colcon-common-extensions libglfw3-dev libembree-dev ros-humble-ament-cmake-gtest ros-humble-rosidl-default-generators ros-humble-tf2-ros
+sudo apt install build-essential cmake python3-pip python3-colcon-common-extensions libglfw3-dev libgl-dev libembree-dev ros-humble-ament-cmake-gtest ros-humble-rosidl-default-generators ros-humble-tf2-ros
 python3 -m pip install --target .cache/sdk --no-deps mujoco==3.3.7
 colcon build --packages-up-to ma_mujoco_sim --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
 source install/setup.bash

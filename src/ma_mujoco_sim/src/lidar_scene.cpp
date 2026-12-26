@@ -82,16 +82,30 @@ LidarScene::LidarScene(const mjModel * m, const mjData * d, int sensor_site, int
     throw std::runtime_error("Failed to build static map BVH");
 }
 
-std::vector<float> LidarScene::ranges(const std::vector<Ray> & rays, float max_range, float min_range) const {
+void LidarScene::capturePeers(std::vector<Transform> & out) const {
+  out.resize(peer_geoms_.size());
+  for (size_t i = 0; i < out.size(); ++i) {
+    const int g = peer_geoms_[i];
+    mju_copy3(out[i].pos.data(), data_->geom_xpos + 3*g);
+    std::copy_n(data_->geom_xmat + 9*g, 9, out[i].rotation.begin());
+  }
+}
+
+std::vector<float> LidarScene::ranges(const std::vector<Ray> & rays, float max_range, float min_range,
+                                      const std::vector<Transform> * peers) const {
   if (!std::isfinite(max_range) || max_range <= 0) throw std::invalid_argument("Invalid ray limit");
   if (rays.empty()) return {};
-  std::vector<RTCRayHit> batch(rays.size());
+  // Embree completes the whole batch synchronously. Keep independent scratch
+  // space for the scan worker and the optional flat map scan.
+  thread_local std::vector<RTCRayHit> batch;
+  batch.resize(rays.size());
   for (size_t i = 0; i < rays.size(); ++i) {
     const auto & [o, v] = rays[i];
     const double length = mju_norm3(v.data());
     if (!std::isfinite(length) || length <= 0 || !std::isfinite(mju_norm3(o.data())))
       throw std::invalid_argument("Invalid map ray");
     auto & r = batch[i].ray;
+    r.time = 0; r.id = 0; r.flags = 0;
     r.org_x = o[0]; r.org_y = o[1]; r.org_z = o[2];
     r.dir_x = v[0] / length; r.dir_y = v[1] / length; r.dir_z = v[2] / length;
     r.tnear = min_range;
@@ -118,19 +132,20 @@ std::vector<float> LidarScene::ranges(const std::vector<Ray> & rays, float max_r
   }
   // Query the moving collision envelopes at this physics tick. Reject misses
   // against each bounding sphere before doing an exact primitive intersection.
-  for (int g : peer_geoms_) {
-    const double * center = data_->geom_xpos + 3*g;
+  for (size_t j = 0; j < peer_geoms_.size(); ++j) {
+    const int g = peer_geoms_[j];
+    const double * center = peers ? peers->at(j).pos.data() : data_->geom_xpos + 3*g;
+    const double * rotation = peers ? peers->at(j).rotation.data() : data_->geom_xmat + 9*g;
     const double radius = model_->geom_rbound[g];
     for (size_t i = 0; i < rays.size(); ++i) {
       const auto & ray = batch[i].ray;
-      const double dir[] = {ray.dir_x, ray.dir_y, ray.dir_z};
       const auto * origin = rays[i].origin.data();
-      double delta[3];
-      mju_sub3(delta, center, origin);
-      const double along = mju_dot3(delta, dir);
+      const double x = center[0]-origin[0], y = center[1]-origin[1], z = center[2]-origin[2];
+      const double along = x*ray.dir_x + y*ray.dir_y + z*ray.dir_z;
       if (along + radius < min_range || along - radius > ray.tfar ||
-          mju_dot3(delta, delta) - along*along > radius*radius) continue;
-      const double hit = mju_rayGeom(center, data_->geom_xmat + 9*g, model_->geom_size + 3*g,
+          x*x + y*y + z*z - along*along > radius*radius) continue;
+      const double dir[] = {ray.dir_x, ray.dir_y, ray.dir_z};
+      const double hit = mju_rayGeom(center, rotation, model_->geom_size + 3*g,
                                      origin, dir, model_->geom_type[g]);
       if (hit >= min_range && hit < max_range && hit < result[i]) result[i] = hit;
     }

@@ -11,11 +11,17 @@
 class LidarScene {
  public:
   using Vector = std::array<double, 3>;
+  struct Transform {
+    Vector pos;
+    std::array<double, 9> rotation;
+  };
   struct Ray {
     Vector origin, direction;
   };
   LidarScene(const mjModel * model, const mjData * data, int sensor_site = -1, int local_body = -1);
-  std::vector<float> ranges(const std::vector<Ray> & rays, float max_range, float min_range = 0) const;
+  void capturePeers(std::vector<Transform> & out) const;
+  std::vector<float> ranges(const std::vector<Ray> & rays, float max_range, float min_range = 0,
+                            const std::vector<Transform> * peers = nullptr) const;
 
  private:
   // The standalone ramp fixture uses primitive geometry instead of map meshes.

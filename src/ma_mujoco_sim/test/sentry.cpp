@@ -1,4 +1,5 @@
 #include "simulation.hpp"
+#include "visibility.hpp"
 #include <gtest/gtest.h>
 #include <cmath>
 #include <stdexcept>
@@ -15,6 +16,44 @@ double azimuth(const Simulation & sim, const char * name) {
   const int i = mj_name2id(sim.model(), mjOBJ_BODY, name);
   const auto * rotation = sim.data()->xmat + 9*i;
   return std::atan2(rotation[3], rotation[0]);
+}
+
+TEST(Viewer, PreserveVisibleSilhouettesAndOffscreenShadowCasters) {
+  mjvGLCamera cam{};
+  cam.forward[1] = cam.up[2] = 1;
+  cam.frustum_near = cam.frustum_top = 1;
+  cam.frustum_bottom = -1;
+  ViewVolume volume(cam, 800, 800);
+  mjvGeom g{};
+  g.pos[1] = 1;
+  g.modelrbound = .2f;
+  g.pos[0] = 1.1f;
+  EXPECT_TRUE(volume.intersects(g, 0));
+  g.pos[0] = 3;
+  EXPECT_FALSE(volume.intersects(g, 0));
+  const float inward[] = {-1, 0, 0}, outward[] = {1, 0, 0};
+  EXPECT_TRUE(volume.intersects(g, 0, inward));
+  EXPECT_FALSE(volume.intersects(g, 0, outward));
+}
+
+TEST(Sentry, SplitStepMatchesFullForwardAtImuTimestamps) {
+  Simulation sim(MODELS "/test_terrain_sentry.xml");
+  const auto * m = sim.model();
+  auto * d = sim.data();
+  std::unique_ptr<mjData, decltype(&mj_deleteData)> reference(mj_makeData(m), mj_deleteData);
+  ASSERT_NE(reference, nullptr);
+  mj_copyData(reference.get(), m, d);
+  for (int i = 1; i <= 300; ++i) {
+    sim.command({.3, .1, .8});
+    sim.step(i % 5 == 0);
+    mju_copy(reference->qfrc_applied, d->qfrc_applied, m->nv);
+    mj_step(m, reference.get());
+    mj_forward(m, reference.get());
+    for (int j = 0; j < m->nq; ++j) ASSERT_NEAR(d->qpos[j], reference->qpos[j], 1e-8);
+    if (i % 5 == 0)
+      for (int j = 0; j < m->nsensordata; ++j)
+        ASSERT_NEAR(d->sensordata[j], reference->sensordata[j], 1e-6);
+  }
 }
 
 TEST(Sentry, RmucSpawnLoadsAndResetsCompleteAssembly) {

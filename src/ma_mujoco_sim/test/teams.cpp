@@ -44,9 +44,12 @@ TEST(Teams, InstalledSceneAndMovingReturns) {
   auto range = [&]() { return scene.ranges(rays, 10).front(); };
   // The ray starts inside NAV. The first visible chassis is 1 m ahead.
   EXPECT_NEAR(range(), 1. - .254, 1e-5);
+  std::vector<LidarScene::Transform> snapshot;
+  scene.capturePeers(snapshot);
   sim.data()->qpos[m->jnt_qposadr[m->body_jntadr[sim.baseBody(1)]] + 1] += 1.;
   mj_forward(m, sim.data());
   EXPECT_NEAR(range(), 2. - .254, 1e-5);
+  EXPECT_NEAR(scene.ranges(rays, 10, 0, &snapshot).front(), 1. - .254, 1e-5);
   sim.reset();
   EXPECT_NEAR(range(), 1. - .254, 1e-5);
 }

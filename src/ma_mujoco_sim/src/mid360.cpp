@@ -1,5 +1,6 @@
 #include "mid360.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <fstream>
@@ -74,13 +75,31 @@ Mid360::Mid360(const LidarScene & scene, const std::string & pattern, const mjMo
   }
 }
 
-void Mid360::reset(const Pose & pose) {
+void Mid360::reset(const Pose & pose, uint64_t elapsed_ticks) {
+  if (elapsed_ticks % ticks_per_frame) throw std::invalid_argument("Expected a complete frame boundary");
   previous_ = pose;
-  sample_ = 0;
+  sample_ = elapsed_ticks * kPerTick;
   frame_ = Cloud{};
 }
 
 std::optional<Mid360::Cloud> Mid360::step(const Pose & pose) {
+  capture(pose, synchronous_);
+  return trace(synchronous_);
+}
+
+void Mid360::capture(const Pose & pose, Snapshot & out) const {
+  out.pose = pose;
+  scene_.capturePeers(out.peers);
+  out.bodies.resize(moving_.size());
+  for (size_t i = 0; i < moving_.size(); ++i) {
+    const int b = moving_[i].body;
+    mju_copy3(out.bodies[i].pos.data(), data_->xpos + 3*b);
+    std::copy_n(data_->xmat + 9*b, 9, out.bodies[i].rotation.begin());
+  }
+}
+
+std::optional<Mid360::Cloud> Mid360::trace(const Snapshot & snapshot) {
+  const auto & pose = snapshot.pose;
   constexpr uint64_t period_ns = 5000;
   if (sample_ % kFrame == 0) {
     frame_ = Cloud{};
@@ -91,7 +110,7 @@ std::optional<Mid360::Cloud> Mid360::step(const Pose & pose) {
     frame_.points.reserve(kFrame);
   }
   const auto first = sample_ % directions_.size();
-  std::vector<LidarScene::Ray> rays(kPerTick);
+  auto & rays = rays_;
   // Shortest-arc normalized interpolation between adjacent physics poses.
   const auto & q0 = previous_.rotation;
   const double sign = mju_dot(q0.data(), pose.rotation.data(), 4) < 0 ? -1 : 1;
@@ -104,13 +123,14 @@ std::optional<Mid360::Cloud> Mid360::step(const Pose & pose) {
       rays[i].origin[j] = (1-u)*previous_.position[j] + u*pose.position[j];
     mju_rotVecQuat(rays[i].direction.data(), directions_[first+i].data(), q);
   }
-  auto ranges = scene_.ranges(rays, 40);
+  auto ranges = scene_.ranges(rays, 40, 0, &snapshot.peers);
   if (!moving_.empty()) {
-    std::vector<LidarScene::Ray> local(kPerTick);
+    auto & local = local_;
     // Body transforms are sampled at 1 kHz. The map rays retain per-point interpolation.
-    for (const auto & mask : moving_) {
-      const auto * rot = data_->xmat + 9*mask.body;
-      const auto * pos = data_->xpos + 3*mask.body;
+    for (size_t b = 0; b < moving_.size(); ++b) {
+      const auto & mask = moving_[b];
+      const auto * rot = snapshot.bodies[b].rotation.data();
+      const auto * pos = snapshot.bodies[b].pos.data();
       for (size_t i = 0; i < kPerTick; ++i) {
         double offset[3];
         mju_sub3(offset, rays[i].origin.data(), pos);

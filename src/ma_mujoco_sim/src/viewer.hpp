@@ -1,6 +1,9 @@
 #pragma once
 
 #include "simulation.hpp"
+#include <atomic>
+#include <condition_variable>
+#include <mutex>
 
 struct GLFWwindow;
 
@@ -8,7 +11,15 @@ class Viewer {
  public:
   explicit Viewer(const mjModel * model);
   ~Viewer();
-  bool draw(Simulation & sim, bool paused);
+  struct Shared {
+    std::mutex mutex;
+    // Hand off between ticks even when physics has continuous catch-up work.
+    std::atomic<bool> requested{false};
+    std::condition_variable acquired;
+    bool paused{};
+  };
+  const char * renderer() const;
+  bool draw(Simulation & sim, Shared & state);
 
  private:
   void updateControls(Sentry * arm, bool paused, double x, double y);

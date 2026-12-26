@@ -2,6 +2,10 @@
 #include "lidar_scene.hpp"
 #include "mid360.hpp"
 #include "viewer.hpp"
+#include "scan_worker.hpp"
+
+#include <atomic>
+#include <mutex>
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
 #include <geometry_msgs/msg/twist.hpp>
@@ -110,7 +114,8 @@ class Bridge {
     if (scan || mid) scene_ = std::make_unique<LidarScene>(sim.model(), sim.data());
     if (mid) {
       mid360_ = std::make_unique<Mid360>(*scene_, share + "/patterns/mid360.bin", sim.model(), sim.data());
-      mid360_->reset(lidarPose());
+      worker_ = std::make_unique<ScanWorker>(*mid360_);
+      previous_pose_ = lidarPose();
       livox_ = node.create_publisher<Mid360::Cloud>("/livox/lidar", 5);
       cloud_alias_ = node.create_publisher<sensor_msgs::msg::PointCloud2>("/livox/lidar/pointcloud", rclcpp::SensorDataQoS());
       points_ = node.create_publisher<sensor_msgs::msg::PointCloud2>("/livox/points", rclcpp::SensorDataQoS());
@@ -145,8 +150,10 @@ class Bridge {
       paused_ = false;
     });
     reset_ = node.create_service<Empty>("/sim/reset", [this](Empty::Request::SharedPtr, Empty::Response::SharedPtr) {
+      if (worker_) worker_->reset();
       sim_.reset();
-      if (mid360_) mid360_->reset(lidarPose());
+      previous_pose_ = lidarPose();
+      tracing_ = false;
       trajectory_.poses.clear();
       publish();
     });
@@ -154,19 +161,34 @@ class Bridge {
 
   bool paused() const { return paused_; }
 
+  double scanCost() const { return tracing_ ? worker_->lastFrameMs() : 0.; }
+
   void publish() {
     const auto * d = sim_.data();
     const int64_t tick = std::llround(d->time * 1000);
     const rclcpp::Time stamp(tick * 1000000LL, RCL_ROS_TIME);
     if (mid360_ && tick > 0) {
-      if (auto frame = mid360_->step(lidarPose())) {
-        if (points_->get_subscription_count() || cloud_alias_->get_subscription_count()) {
-          const auto cloud = Mid360::pointCloud(*frame);
-          if (points_->get_subscription_count()) points_->publish(cloud);
-          if (cloud_alias_->get_subscription_count()) cloud_alias_->publish(cloud);
-        }
-        livox_->publish(*frame);
+      // Demand is latched for 100 ms. Resume on an exact pattern boundary
+      // with the previous tick's pose and the original absolute timebase.
+      const auto pose = lidarPose();
+      if ((tick - 1) % Mid360::ticks_per_frame == 0) {
+        tracing_ = livox_->get_subscription_count() || points_->get_subscription_count() ||
+                   cloud_alias_->get_subscription_count();
+        if (tracing_) worker_->begin(previous_pose_, tick - 1);
       }
+      if (tracing_) {
+        if (auto frame = worker_->submit(pose)) {
+          const bool points = points_->get_subscription_count() != 0;
+          const bool alias = cloud_alias_->get_subscription_count() != 0;
+          if (points || alias) {
+            const auto cloud = Mid360::pointCloud(*frame);
+            if (points) points_->publish(cloud);
+            if (alias) cloud_alias_->publish(cloud);
+          }
+          if (livox_->get_subscription_count()) livox_->publish(*frame);
+        }
+      }
+      previous_pose_ = pose;
     }
     if (tick % 2 == 0) {
       Clock msg;
@@ -374,6 +396,9 @@ class Bridge {
   std::unique_ptr<LidarScene> scene_;
   int lidar_site_{};
   std::unique_ptr<Mid360> mid360_;
+  std::unique_ptr<ScanWorker> worker_;
+  Mid360::Pose previous_pose_{};
+  bool tracing_{};
   rclcpp::Publisher<Mid360::Cloud>::SharedPtr livox_;
   rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr points_;
   rclcpp::Publisher<Scan>::SharedPtr scan_;
@@ -434,29 +459,104 @@ void run(const rclcpp::Node::SharedPtr & node) {
   executor.add_node(node);
   RCLCPP_INFO(node->get_logger(), "MuJoCo %s | %s | %s", mj_versionString(), world.c_str(),
               headless ? "headless" : "viewer");
+  const bool profile = node->declare_parameter("profile", false);
+  if (viewer) {
+    const std::string gpu = viewer->renderer();
+    RCLCPP_INFO(node->get_logger(), "OpenGL renderer: %s", gpu.c_str());
+    if (gpu.find("llvmpipe") != std::string::npos || gpu.find("softpipe") != std::string::npos)
+      RCLCPP_WARN(node->get_logger(), "Software rendering detected. Check GPU drivers / PRIME offload.");
+  }
   using Wall = std::chrono::steady_clock;
-  auto next_step = Wall::now();
-  auto next_frame = next_step;
-  while (rclcpp::ok()) {
-    executor.spin_some();
-    const auto now = Wall::now();
-    if (bridge.paused()) {
-      next_step = now + 1ms;
-    } else {
-      // Bound catch-up after slow rendering; never vary the physics timestep.
-      next_step = std::max(next_step, now - 20ms);
-      while (next_step <= now && rclcpp::ok()) {
-        sim.step();
-        bridge.publish();
-        next_step += 1ms;
+  Viewer::Shared state;
+  std::atomic<bool> stop{false};
+  std::atomic<unsigned> frames{0};
+  std::atomic<int64_t> draw_us{0};
+  auto simulate = [&] {
+    auto next_step = Wall::now();
+    auto report = next_step;
+    unsigned steps = 0;
+    Wall::duration physics{}, publish{};
+    while (!stop.load() && rclcpp::ok()) {
+      const auto now = Wall::now();
+      if (now < next_step) {
+        std::this_thread::sleep_until(next_step);
+        continue;
+      }
+      // Bound wall-time debt, never skip a physics tick or change dt.
+      next_step = std::max(next_step, now - 20ms) + 1ms;
+      {
+        std::unique_lock<std::mutex> lock(state.mutex);
+        state.acquired.wait(lock, [&] { return !state.requested.load(); });
+        executor.spin_some();
+        state.paused = bridge.paused();
+        if (state.paused) {
+          next_step = Wall::now() + 1ms;
+        } else {
+          const auto start = profile ? Wall::now() : now;
+          const auto tick = std::llround(sim.data()->time * 1000) + 1;
+          sim.step(tick % 5 == 0);
+          const auto integrated = profile ? Wall::now() : now;
+          bridge.publish();
+          if (profile) {
+            physics += integrated - start;
+            publish += Wall::now() - integrated;
+            ++steps;
+          }
+        }
+      }
+      if (profile && now - report >= 3s) {
+        const double seconds = std::chrono::duration<double>(now - report).count();
+        const auto count = frames.exchange(0);
+        const auto draw = draw_us.exchange(0);
+        const double n = std::max(1u, steps);
+        RCLCPP_INFO(node->get_logger(),
+            "perf | %.1f FPS | view %.1f ms/frame | RTF %.3f | physics %.0f us/step | "
+            "publish+wait %.0f us/step | lidar %.1f ms/scan",
+            count/seconds, draw/(1000. * std::max(1u, count)), steps/(1000.*seconds),
+            std::chrono::duration<double, std::micro>(physics).count()/n,
+            std::chrono::duration<double, std::micro>(publish).count()/n, bridge.scanCost());
+        report = now;
+        steps = 0;
+        physics = publish = Wall::duration::zero();
       }
     }
-    if (viewer && now >= next_frame) {
-      if (!viewer->draw(sim, bridge.paused())) break;
-      next_frame = now + 16667us;
-    }
-    std::this_thread::sleep_until(next_step);
+  };
+  if (!viewer) {
+    simulate();
+    return;
   }
+
+  // GLFW events and the OpenGL context stay on the main thread.
+  std::exception_ptr failure;
+  std::thread physics([&] {
+    try {
+      simulate();
+    } catch (...) {
+      failure = std::current_exception();
+    }
+    stop.store(true);
+  });
+  try {
+    auto deadline = Wall::now();
+    while (!stop.load() && rclcpp::ok()) {
+      const auto start = Wall::now();
+      if (!viewer->draw(sim, state)) break;
+      const auto end = Wall::now();
+      if (profile) {
+        draw_us += std::chrono::duration_cast<std::chrono::microseconds>(end - start).count();
+        ++frames;
+      }
+      deadline = std::max(deadline + 16667us, end);
+      std::this_thread::sleep_until(deadline);
+    }
+  } catch (...) {
+    stop.store(true);
+    physics.join();
+    throw;
+  }
+  stop.store(true);
+  physics.join();
+  if (failure) std::rethrow_exception(failure);
 }
 
 int main(int argc, char ** argv) {

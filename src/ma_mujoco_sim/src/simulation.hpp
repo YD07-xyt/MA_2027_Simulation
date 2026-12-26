@@ -29,7 +29,9 @@ class Simulation {
   const std::string & robotName(size_t slot = 0) const { return team_.slots.at(slot).name; }
   int baseBody(size_t slot = 0) const { return vehicles_.at(slot).base; }
   void reset();
-  void step();
+  // Position, velocity and contacts always advance. Set sample_imu=false
+  // only when the new timestamp's acceleration will not be read.
+  void step(bool sample_imu = true);
   void command(Command target);
   bool hasExtension() const { return slide_ >= 0; }
   void setExtension(double fraction);

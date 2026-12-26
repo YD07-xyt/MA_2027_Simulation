@@ -1,6 +1,8 @@
 #include "viewer.hpp"
+#include "visibility.hpp"
 
 #include <GLFW/glfw3.h>
+#include <GL/gl.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -128,10 +130,20 @@ void Viewer::updateControls(Sentry * arm, bool paused, double x, double y) {
   else arm->manualLook(x-x_, y-y_, glfwGetMouseButton(window_, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS);
 }
 
-bool Viewer::draw(Simulation & sim, bool paused) {
+const char * Viewer::renderer() const {
+  const auto * name = glGetString(GL_RENDERER);
+  return name ? reinterpret_cast<const char *>(name) : "unknown";
+}
+
+bool Viewer::draw(Simulation & sim, Shared & state) {
   glfwPollEvents();
   double x, y;
   glfwGetCursorPos(window_, &x, &y);
+  state.requested.store(true);
+  std::unique_lock<std::mutex> lock(state.mutex);
+  state.requested.store(false);
+  state.acquired.notify_one();
+  const bool paused = state.paused;
   const bool previous = captured_;
   updateControls(sim.sentry(), paused, x, y);
   if (previous != captured_) glfwGetCursorPos(window_, &x, &y);
@@ -184,7 +196,6 @@ bool Viewer::draw(Simulation & sim, bool paused) {
       std::snprintf(label.label, sizeof(label.label), "%s%s", slot ? "" : "NAV ", sim.robotName(slot).c_str());
     }
   }
-  mjr_render(viewport, &scene_, &context_);
   char status[144];
   std::snprintf(status, sizeof(status), "%s%s%s   %.2f s     x %.2f   y %.2f   z %.3f m",
                  paused ? "PAUSED" : "RUN", sim.robotCount() > 1 ? "  3v3 NAV " : "",
@@ -201,14 +212,23 @@ bool Viewer::draw(Simulation & sim, bool paused) {
   const bool no_ring = mj_name2id(model_, mjOBJ_MESH, "ma27_no_ring") >= 0;
   const bool finish = mj_name2id(model_, mjOBJ_MATERIAL, "finish_panel") >= 0;
   const char * label = finish ? "MA27 B | realistic" : (no_ring ? "MA27 B | CAD" : "MA27 A | original CAD");
-  mjr_overlay(mjFONT_NORMAL, mjGRID_TOPLEFT, viewport, status,
-              (sim.hasExtension() || sim.sentry()) ? lift : label, &context_);
+  const bool sentry = sim.sentry() != nullptr;
+  const bool use_lift = sim.hasExtension() || sentry;
+  char manual[180];
   if (auto * arm = sim.sentry()) {
-    char manual[180];
     std::snprintf(manual, sizeof(manual), "MANUAL  |  %s  |  %s  |  pitch %.2f rad  |  H help  |  M release",
                   braking_ ? "BRAKE" : arm->chassisMode().c_str(),
                   glfwGetMouseButton(window_, GLFW_MOUSE_BUTTON_RIGHT) ? "Small yaw" : "Big yaw",
                   arm->position("pitch_joint") - arm->position("fold_joint"));
+  }
+  // All simulation reads end here. OpenGL command submission, overlays
+  // and the potentially blocking buffer swap only use the viewer snapshot.
+  lock.unlock();
+  // Leave extra room at silhouette edges for shadow-map filtering.
+  cullInvisible(scene_, viewport, .10 + .005 * model_->stat.extent);
+  mjr_render(viewport, &scene_, &context_);
+  mjr_overlay(mjFONT_NORMAL, mjGRID_TOPLEFT, viewport, status, use_lift ? lift : label, &context_);
+  if (sentry) {
     mjr_overlay(mjFONT_NORMAL, mjGRID_BOTTOMLEFT, viewport,
                 captured_ ? manual : "ROS 2  |  M keyboard + mouse  |  L Mid-360  |  H help", "", &context_);
     if (radar_view_)

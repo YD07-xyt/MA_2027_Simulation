@@ -235,14 +235,26 @@ void Simulation::applyExtension() {
   data()->qfrc_applied[dof] = data()->qfrc_bias[dof];
 }
 
-void Simulation::step() {
+void Simulation::step(bool sample_imu) {
   mju_zero(data()->qfrc_applied, model()->nv);
   for (size_t slot=0; slot<robotCount(); ++slot) {
     if (slot) patrol(slot);
     applyContactForces(slot);
   }
   if (hasExtension()) applyExtension();
-  mj_step(model(), data());
-  // Recompute contacts, body frames and IMU at the *new* timestamp.
-  mj_forward(model(), data());
+  const auto * m = model();
+  auto * d = data();
+  if (m->opt.integrator == mjINT_RK4) {
+    mj_step(m, d);
+    mj_forward(m, d);
+    return;
+  }
+  // step1 at the end of the previous tick already computed the current
+  // contacts and velocities. Only controls and applied forces have changed.
+  if (d->time == 0) mj_step1(m, d);
+  mj_step2(m, d);
+  mj_step1(m, d);
+  // Match the original post-integration acceleration at the IMU timestamp
+  // without repeating collision detection, kinematics or mass factorization.
+  if (sample_imu) mj_forwardSkip(m, d, mjSTAGE_VEL, 0);
 }

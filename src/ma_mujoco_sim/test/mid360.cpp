@@ -1,4 +1,5 @@
 #include "mid360.hpp"
+#include "scan_worker.hpp"
 #include "simulation.hpp"
 #include <gtest/gtest.h>
 #include <cmath>
@@ -101,4 +102,20 @@ TEST(Mid360, MotionTimestampAndReset) {
   auto replay = sensor.step(pose(.1));
   ASSERT_TRUE(replay);
   EXPECT_EQ(*replay, *scan);
+
+  ScanWorker worker(sensor);
+  worker.begin(pose(0), 0);
+  for (int i = 1; i < 32; ++i) EXPECT_FALSE(worker.submit(pose(.001*i)));
+  worker.reset();  // discard a partial frame
+  worker.begin(pose(0), 0);
+  for (int i = 1; i < 100; ++i) EXPECT_FALSE(worker.submit(pose(.001*i)));
+  const auto parallel = worker.submit(pose(.1));
+  ASSERT_TRUE(parallel);
+  EXPECT_EQ(*parallel, *scan);
+  // Starting after an idle frame must preserve pattern phase and timestamps.
+  worker.begin(pose(.1), 100);
+  for (int i = 1; i < 100; ++i) EXPECT_FALSE(worker.submit(pose(.1)));
+  const auto resumed = worker.submit(pose(.1));
+  ASSERT_TRUE(resumed);
+  EXPECT_EQ(*resumed, *second);
 }

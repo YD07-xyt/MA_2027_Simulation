@@ -19,6 +19,7 @@
   <depend>livox_ros_driver2</depend>
   <depend>std_srvs</depend>
   <depend>libglfw3-dev</depend>
+  <depend>libgl-dev</depend>
   <depend>libembree-dev</depend>
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>ros2launch</exec_depend>

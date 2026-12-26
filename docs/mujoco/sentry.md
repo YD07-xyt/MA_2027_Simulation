@@ -35,6 +35,27 @@ ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 robot:=sentry nav
 
 巡逻车沿相邻点之间的直线全向平移，遇车减速让行，前方持续被挡时会等待。没有绕障重规划，修改路线时需预留车宽并避开墙体。Mid-360 和可选的 `/sim/map_scan` 按当前物理步的碰撞包络检测其他 5 台车，取与场地交点中较近的回波。车体轮廓为近似值。
 
+## 流畅度与性能诊断
+
+保留六台完整 MA27 网格、原始场馆、4 倍抗锯齿请求、4096 阴影贴图及 1 ms 物理步长。默认用 Release 构建，已有工作区可在构建时显式加 `--cmake-args -DCMAKE_BUILD_TYPE=Release`。仿真和 OpenGL 分线程执行，图形线程读取场景及处理控制时短暂同步，随后独立绘制和交换缓冲区。跟车时仅剔除视野和可能的阴影投射范围都不相交的几何体。物理步进复用已计算的接触和速度信息，按 200 Hz IMU 发布时刻额外求解当前加速度。
+
+```bash
+ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 robot:=sentry teams:=true mid360:=true profile:=true
+```
+
+先看启动日志的 `OpenGL renderer`。若为 llvmpipe 或 softpipe，检查显卡驱动、远程桌面和 3D 加速。已配置 [NVIDIA PRIME](https://download.nvidia.com/XFree86/Linux-x86_64/570.124.04/README/primerenderoffload.html) 的双显卡 Linux 电脑可在启动命令末尾加 `nvidia:=true`，然后再次核对实际渲染器。其他电脑默认沿用系统选择。
+
+保持场地、车辆、窗口大小和机位一致，正常运行时对比至少三次日志。先观察无人订阅的情况，再在另一终端执行 `ros2 topic hz /livox/points`，或接入实际导航。每 3 秒输出一次统计。
+
+| 日志项 | 如何解读 |
+|---|---|
+| FPS、view | 窗口循环以 60 FPS 为目标。view 是每次绘制循环耗时，包含同步和交换缓冲区。持续超过 16.7 ms 会影响帧率 |
+| RTF | 每秒墙钟时间推进的仿真秒数。接近 1 表示接近实时，暂停时会下降。低 FPS 但 RTF 接近 1 时优先检查显卡 |
+| physics、publish+wait | 每物理步的平均耗时，单位为微秒。1 ms 的步长对应 1000 微秒预算，还要为 ROS 回调和线程调度留出时间 |
+| lidar | 最近一帧在雷达线程内累计的计算毫秒数，与物理并行。每帧预算为 100 ms。无人订阅时显示 0 |
+
+雷达工作线程按每毫秒的位姿快照顺序计算，不丢采样。每 100 ms 仿真时间检查一次三个点云话题的订阅状态，全部空闲时暂停射线查询。重新订阅后从下一完整扫描帧恢复，首帧在发现订阅后最多需要约 0.2 秒仿真时间。扫描相位与时间戳按仿真时间继续，IMU 独立发布。帧末若计算尚未完成，仿真会等到结果就绪。
+
 ## 键鼠操作
 
 在活动哨兵的图形窗口按 **M** 接管。鼠标会隐藏，视角跟随大 yaw。初始为 ROS 2 模式，鼠标拖动仍控制观察相机。H 切换帮助。
