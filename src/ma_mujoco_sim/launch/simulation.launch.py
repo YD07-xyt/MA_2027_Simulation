@@ -33,6 +33,8 @@ def generate_launch_description():
                               description='Print FPS, real-time factor and timings every 3 s'),
         DeclareLaunchArgument('nvidia', default_value='false',
                               description='Request NVIDIA PRIME OpenGL offload on hybrid Linux systems'),
+        DeclareLaunchArgument('gpu_culling', default_value='false',
+                              description='Use OpenGL 4.3 camera and shadow sample tests on dense MA27 meshes'),
         DeclareLaunchArgument('presentation', default_value='auto',
                               choices=['auto', 'direct', 'buffered'],
                               description='Auto uses a resolved framebuffer for PRIME offload'),
@@ -55,6 +57,7 @@ def generate_launch_description():
                  'exclude_cad_ring': ParameterValue(LaunchConfiguration('exclude_cad_ring'), value_type=bool),
                  'profile': ParameterValue(LaunchConfiguration('profile'), value_type=bool),
                  'presentation': LaunchConfiguration('presentation'),
+                 'gpu_culling': ParameterValue(LaunchConfiguration('gpu_culling'), value_type=bool),
                  'headless': ParameterValue(LaunchConfiguration('headless'), value_type=bool),
              }]),
     ])

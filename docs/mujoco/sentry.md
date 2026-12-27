@@ -51,7 +51,7 @@ ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 robot:=sentry tea
 |---|---|
 | FPS、view | 窗口循环以 60 FPS 为目标。view 是每次绘制循环耗时，包含同步和交换缓冲区。持续超过 16.7 ms 会影响帧率 |
 | prepare、render、swap | 依次为事件处理和场景准备、提交绘制和缓冲区复制、交换缓冲区的墙钟耗时。驱动可能在后两段等待 GPU，swap 也可能等待垂直同步 |
-| GPU、mesh | GPU 是异步计时查询测得的绘制毫秒数，和前面三项有重叠。样本数为 0 时显示 -1。mesh 是裁剪后每帧网格三角面数，单位为百万，不含轮子等基本体，也不重复计算阴影通道 |
+| GPU、mesh、skipped | GPU 是异步计时查询测得的绘制毫秒数，和前面三项有重叠。样本数为 0 时显示 -1。mesh 是裁剪后每帧网格三角面数，skipped 是 GPU 额外跳过的面数，单位为百万。两者均不含轮子等基本体，也不重复计算阴影通道 |
 | RTF | 每秒墙钟时间推进的仿真秒数。接近 1 表示接近实时，暂停时会下降。低 FPS 但 RTF 接近 1 时优先检查显卡 |
 | physics、publish+wait | 每物理步的平均耗时，单位为微秒。1 ms 的步长对应 1000 微秒预算，还要为 ROS 回调和线程调度留出时间 |
 | lidar | 最近一帧在雷达线程内累计的计算毫秒数，与物理并行。每帧预算为 100 ms。无人订阅时显示 0 |
@@ -62,17 +62,30 @@ ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 robot:=sentry tea
 
 `presentation:=auto` 在 `__NV_PRIME_RENDER_OFFLOAD=1` 时用 `buffered`，否则用 `direct`。两种方式都请求 4 倍抗锯齿。direct 直接绘制到窗口，交换间隔为 0。buffered 用 [MuJoCo 的离屏缓冲区](https://mujoco.readthedocs.io/en/3.3.7/APIreference/APIfunctions.html#mjr-blitbuffer) 按窗口实际像素绘制场地和文字，合成后交给普通双缓冲窗口，请求交换间隔为 1。窗口缩放时同步调整离屏尺寸。
 
-如果强制独显后窗口全黑，先退出仿真，再比较下面两条命令。第一条只为本次启动清除 PRIME 覆盖。若第一条已经使用独显且画面正常，可直接用它。测试第二条前按 Ctrl+C 停止上一场。
+如果强制独显后窗口全黑，先退出仿真，再用以下命令只为本次启动清除 PRIME 覆盖。若日志已显示独显且画面正常，保持这个组合。需要单独排查显示路径时，保留 `nvidia:=false`，只把 `presentation` 切换成 `buffered`。
 
 ```bash
 env -u __NV_PRIME_RENDER_OFFLOAD -u __GLX_VENDOR_LIBRARY_NAME \
   ros2 launch ma_mujoco_sim match.launch.py nvidia:=false presentation:=direct profile:=true
-ros2 launch ma_mujoco_sim match.launch.py nvidia:=true presentation:=buffered profile:=true
 ```
 
 打开 `profile` 后，第 3 帧会读取一次窗口交换前的像素，打印 `backbuffer`，不保存图像。若 `RGB peak` 为 0，交换前就已全黑，检查 OpenGL 错误。若大部分像素已有颜色，屏幕却一直全黑，优先排查交换缓冲区、PRIME 和桌面合成。单帧采样无法判断后续帧是否正常。
 
 比较帧率时跳过首组数据。按 **F** 在全场和跟车之间切换，分别保持至少 10 秒。若 mesh、GPU、view 一起下降，说明屏幕内几何量和阴影绘制对帧率影响较大。若 GPU 很短而 swap 很长，优先在同一显卡上比较两种显示路径。两次测试都保留六台车、比赛逻辑和雷达配置。
+
+### 六车全场 GPU 裁剪
+
+在能正常显示的显卡和窗口设置上加 `gpu_culling:=true`。它默认关闭，和 `nvidia` 选卡相互独立。
+
+```bash
+ros2 launch ma_mujoco_sim match.launch.py nav_robot:=red1 mid360:=true \
+  nvidia:=false presentation:=direct profile:=true gpu_culling:=true
+```
+
+- 看到 `GPU culling check ... enabled` 后保持全场机位不动。跳过首组数据，记录至少三组 `perf` 和 `viewer`。按 **B** 关闭裁剪，等三组完整数据后再按 **B** 恢复。比较 FPS、GPU 毫秒数和 skipped。遇到异常可以随时按 **B** 恢复原图。
+- 仅优化远处的 MA27 底盘、大 yaw 和俯仰组件。计算着色器检查原始三角形的投影包围盒能否覆盖任一相机采样点或方向光阴影采样点。两边都不可能覆盖才跳过。保留原有 4 倍抗锯齿、4096 阴影、模型文件、物理和雷达。近景或保留面超过一半时按组件使用完整网格。
+- 适用于本项目的 [MuJoCo 3.3.7 渲染器](https://github.com/google-deepmind/mujoco/blob/3.3.7/src/render/render_gl3.c)、桌面 OpenGL 4.3 以上和 4 倍采样。六车额外占用约 245 MiB 显存，每帧回读一次各组件面数。计算和同步都有开销，以同机对照结果判断是否保留。
+- 首次实际裁剪时，用同一份场景分别渲染优化和原始画面。任一 RGB 通道相差超过 12 的像素占比超过 0.05% 时，自动退回原始绘制。检查只覆盖这一帧。未支持的视角、显卡功能或版本会沿用原绘制路径，`skipped` 为 0。
 
 ## 键鼠操作
 

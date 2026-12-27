@@ -57,12 +57,13 @@ class FrameProfiler {
     swap_ = Wall::now();
   }
 
-  void finish() {
+  void finish(int skipped) {
     const auto end = Wall::now();
     const auto ms = [](Wall::duration d) { return std::chrono::duration<double, std::milli>(d).count(); };
     std::lock_guard<std::mutex> lock(mutex_);
     ++stats_.frames;
     stats_.mesh_faces += mesh_faces_;
+    stats_.skipped += skipped;
     stats_.prepare_ms += ms(render_ - start_);
     stats_.render_ms += ms(swap_ - render_);
     stats_.swap_ms += ms(end - swap_);

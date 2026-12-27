@@ -473,10 +473,11 @@ void run(const rclcpp::Node::SharedPtr & node) {
   RCLCPP_INFO(node->get_logger(), "robot: %s", moving ? "articulated MA27" : look.c_str());
   const bool profile = node->declare_parameter("profile", false);
   const auto presentation = node->declare_parameter<std::string>("presentation", "auto");
+  const bool gpu_culling = node->declare_parameter("gpu_culling", false);
   // Build the sensor scene before displaying a window that cannot yet repaint.
   Bridge bridge(*node, sim, share);
   std::unique_ptr<Viewer> viewer;
-  if (!headless) viewer = std::make_unique<Viewer>(sim.model(), presentation, profile);
+  if (!headless) viewer = std::make_unique<Viewer>(sim.model(), presentation, profile, gpu_culling);
   rclcpp::executors::SingleThreadedExecutor executor;
   executor.add_node(node);
   RCLCPP_INFO(node->get_logger(), "MuJoCo %s | %s | %s", mj_versionString(), world.c_str(),
@@ -537,10 +538,11 @@ void run(const rclcpp::Node::SharedPtr & node) {
             std::chrono::duration<double, std::micro>(publish).count()/n, bridge.scanCost());
         if (viewer && view.frames) {
           RCLCPP_INFO(node->get_logger(),
-              "viewer | prepare %.2f | render %.2f | swap %.2f ms/frame | GPU %.2f ms (%u samples) | mesh %.2f Mtri",
+              "viewer | prepare %.2f | render %.2f | swap %.2f ms/frame | GPU %.2f ms (%u samples) | "
+              "mesh %.2f Mtri | skipped %.2f Mtri",
               view.prepare_ms/frames, view.render_ms/frames, view.swap_ms/frames,
               view.gpu_samples ? view.gpu_ms/view.gpu_samples : -1., view.gpu_samples,
-              view.mesh_faces / frames / 1e6);
+              (view.mesh_faces - view.skipped) / frames / 1e6, view.skipped / frames / 1e6);
         }
         report = now;
         steps = 0;

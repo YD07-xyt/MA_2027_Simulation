@@ -1,5 +1,6 @@
 #include "viewer.hpp"
 #include "frame_profiler.hpp"
+#include "gpu_culler.hpp"
 #include "visibility.hpp"
 
 #include <GLFW/glfw3.h>
@@ -12,7 +13,8 @@
 #include <sstream>
 #include <stdexcept>
 
-Viewer::Viewer(const mjModel * model, const std::string & presentation, bool profile) : model_(model) {
+Viewer::Viewer(const mjModel * model, const std::string & presentation, bool profile,
+               bool gpu_culling) : model_(model) {
   if (presentation != "auto" && presentation != "buffered" && presentation != "direct")
     throw std::invalid_argument("Unknown presentation: " + presentation);
   const auto * prime = std::getenv("__NV_PRIME_RENDER_OFFLOAD");
@@ -53,6 +55,14 @@ Viewer::Viewer(const mjModel * model, const std::string & presentation, bool pro
     throw std::runtime_error("Requested framebuffer unavailable. Try nvidia:=false presentation:=direct");
   }
   if (profile) profiler_ = std::make_unique<FrameProfiler>();
+  if (gpu_culling) {
+    culler_ = std::make_unique<GpuCuller>();
+    use_culling_ = culler_->initialize(model);
+    if (!use_culling_) {
+      std::fprintf(stderr, "[viewer] GPU culling unavailable, using original meshes\n");
+      culler_.reset();
+    }
+  }
   std::fprintf(stderr, "[viewer] presentation=%s | MSAA %d | swap interval requested %d\n",
                buffered_ ? "buffered" : "direct",
                buffered_ ? context_.offSamples : context_.windowSamples, buffered_ ? 1 : 0);
@@ -69,6 +79,10 @@ Viewer::Viewer(const mjModel * model, const std::string & presentation, bool pro
       else glfwSetWindowShouldClose(win, GLFW_TRUE);
     }
     if (key == GLFW_KEY_N) v->show_names_ = !v->show_names_;
+    if (key == GLFW_KEY_B && v->culler_ && v->culler_->enabled()) {
+      v->use_culling_ = !v->use_culling_;
+      std::fprintf(stderr, "[viewer] GPU culling %s\n", v->use_culling_ ? "on" : "off");
+    }
     if (key == GLFW_KEY_H) v->help_ = !v->help_;
     if (key == GLFW_KEY_L && mj_name2id(v->model_, mjOBJ_MESH, "mid360_dome") >= 0)
       v->radar_view_ = !v->radar_view_;
@@ -105,6 +119,7 @@ Viewer::Viewer(const mjModel * model, const std::string & presentation, bool pro
 }
 
 Viewer::~Viewer() {
+  culler_.reset();
   profiler_.reset();
   mjr_freeContext(&context_);
   mjv_freeScene(&scene_);
@@ -329,7 +344,16 @@ bool Viewer::draw(Simulation & sim, Shared & state) {
     mjr_resizeOffscreen(viewport.width, viewport.height, &context_);
     mjr_setBuffer(mjFB_OFFSCREEN, &context_);
   }
-  mjr_render(viewport, &scene_, &context_);
+  int skipped = 0;
+  if (use_culling_) {
+    skipped = culler_->render(viewport, scene_, context_);
+    if (!culler_->enabled()) {
+      use_culling_ = false;
+      culler_.reset();
+    }
+  } else {
+    mjr_render(viewport, &scene_, &context_);
+  }
   mjr_overlay(mjFONT_NORMAL, mjGRID_TOPLEFT, viewport, status, use_lift ? lift : label, &context_);
   if (sentry) {
     mjr_overlay(mjFONT_NORMAL, mjGRID_BOTTOMLEFT, viewport,
@@ -350,6 +374,6 @@ bool Viewer::draw(Simulation & sim, Shared & state) {
   }
   if (profiler_) profiler_->swap(viewport);
   glfwSwapBuffers(window_);
-  if (profiler_) profiler_->finish();
+  if (profiler_) profiler_->finish(skipped);
   return true;
 }

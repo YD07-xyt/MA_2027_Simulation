@@ -9,14 +9,15 @@
 
 struct GLFWwindow;
 class FrameProfiler;
+class GpuCuller;
 
 class Viewer {
  public:
-  Viewer(const mjModel * model, const std::string & presentation, bool profile);
+  Viewer(const mjModel * model, const std::string & presentation, bool profile, bool gpu_culling);
   ~Viewer();
   struct Stats {
     unsigned frames{}, gpu_samples{};
-    double prepare_ms{}, render_ms{}, swap_ms{}, gpu_ms{}, mesh_faces{};
+    double prepare_ms{}, render_ms{}, swap_ms{}, gpu_ms{}, mesh_faces{}, skipped{};
   };
   Stats takeStats();
   struct Shared {
@@ -35,6 +36,8 @@ class Viewer {
   GLFWwindow * window_;
   bool buffered_{};
   std::unique_ptr<FrameProfiler> profiler_;
+  std::unique_ptr<GpuCuller> culler_;
+  bool use_culling_{};
   mjvCamera camera_{};
   mjvCamera saved_camera_{};
   mjvOption options_{};

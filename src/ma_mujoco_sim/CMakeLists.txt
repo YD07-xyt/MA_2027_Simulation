@@ -45,7 +45,7 @@ target_link_libraries(lidar_scene PUBLIC mujoco embree)
 add_library(mid360 STATIC src/mid360.cpp src/scan_worker.cpp)
 target_link_libraries(mid360 lidar_scene Threads::Threads)
 ament_target_dependencies(mid360 sensor_msgs livox_ros_driver2)
-add_executable(simulation src/main.cpp src/viewer.cpp src/match_ros.cpp)
+add_executable(simulation src/main.cpp src/viewer.cpp src/gpu_culler.cpp src/match_ros.cpp)
 set(team_scenes "${CMAKE_CURRENT_BINARY_DIR}/RMUL2027_3v3.xml"
                 "${CMAKE_CURRENT_BINARY_DIR}/RMUC2027_3v3.xml")
 add_custom_command(OUTPUT ${team_scenes}
