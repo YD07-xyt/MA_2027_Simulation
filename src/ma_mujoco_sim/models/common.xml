@@ -5,7 +5,7 @@
   </default>
   <visual>
     <headlight ambient="0.35 0.35 0.37" diffuse="0.09 0.09 0.10" specular="0.05 0.05 0.05"/>
-    <quality shadowsize="4096" numslices="48" numstacks="24"/>
+    <quality shadowsize="4096" offsamples="4" numslices="48" numstacks="24"/>
     <map znear="0.0005"/>
   </visual>
   <asset>

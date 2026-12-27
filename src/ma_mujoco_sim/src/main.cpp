@@ -471,14 +471,16 @@ void run(const rclcpp::Node::SharedPtr & node) {
   if (teams) RCLCPP_INFO(node->get_logger(), "3v3 | navigation: %s | 5 patrols at %.2f m/s",
                          sim.robotName().c_str(), team.speed);
   RCLCPP_INFO(node->get_logger(), "robot: %s", moving ? "articulated MA27" : look.c_str());
-  std::unique_ptr<Viewer> viewer;
-  if (!headless) viewer = std::make_unique<Viewer>(sim.model());
+  const bool profile = node->declare_parameter("profile", false);
+  const auto presentation = node->declare_parameter<std::string>("presentation", "auto");
+  // Build the sensor scene before displaying a window that cannot yet repaint.
   Bridge bridge(*node, sim, share);
+  std::unique_ptr<Viewer> viewer;
+  if (!headless) viewer = std::make_unique<Viewer>(sim.model(), presentation, profile);
   rclcpp::executors::SingleThreadedExecutor executor;
   executor.add_node(node);
   RCLCPP_INFO(node->get_logger(), "MuJoCo %s | %s | %s", mj_versionString(), world.c_str(),
               headless ? "headless" : "viewer");
-  const bool profile = node->declare_parameter("profile", false);
   if (viewer) {
     const std::string gpu = viewer->renderer();
     RCLCPP_INFO(node->get_logger(), "OpenGL renderer: %s", gpu.c_str());
@@ -488,8 +490,6 @@ void run(const rclcpp::Node::SharedPtr & node) {
   using Wall = std::chrono::steady_clock;
   Viewer::Shared state;
   std::atomic<bool> stop{false};
-  std::atomic<unsigned> frames{0};
-  std::atomic<int64_t> draw_us{0};
   auto simulate = [&] {
     auto next_step = Wall::now();
     auto report = next_step;
@@ -525,15 +525,23 @@ void run(const rclcpp::Node::SharedPtr & node) {
       }
       if (profile && now - report >= 3s) {
         const double seconds = std::chrono::duration<double>(now - report).count();
-        const auto count = frames.exchange(0);
-        const auto draw = draw_us.exchange(0);
+        const auto view = viewer ? viewer->takeStats() : Viewer::Stats{};
+        const double frames = std::max(1u, view.frames);
+        const auto draw = view.prepare_ms + view.render_ms + view.swap_ms;
         const double n = std::max(1u, steps);
         RCLCPP_INFO(node->get_logger(),
             "perf | %.1f FPS | view %.1f ms/frame | RTF %.3f | physics %.0f us/step | "
             "publish+wait %.0f us/step | lidar %.1f ms/scan",
-            count/seconds, draw/(1000. * std::max(1u, count)), steps/(1000.*seconds),
+            view.frames/seconds, draw/frames, steps/(1000.*seconds),
             std::chrono::duration<double, std::micro>(physics).count()/n,
             std::chrono::duration<double, std::micro>(publish).count()/n, bridge.scanCost());
+        if (viewer && view.frames) {
+          RCLCPP_INFO(node->get_logger(),
+              "viewer | prepare %.2f | render %.2f | swap %.2f ms/frame | GPU %.2f ms (%u samples) | mesh %.2f Mtri",
+              view.prepare_ms/frames, view.render_ms/frames, view.swap_ms/frames,
+              view.gpu_samples ? view.gpu_ms/view.gpu_samples : -1., view.gpu_samples,
+              view.mesh_faces / frames / 1e6);
+        }
         report = now;
         steps = 0;
         physics = publish = Wall::duration::zero();
@@ -558,13 +566,8 @@ void run(const rclcpp::Node::SharedPtr & node) {
   try {
     auto deadline = Wall::now();
     while (!stop.load() && rclcpp::ok()) {
-      const auto start = Wall::now();
       if (!viewer->draw(sim, state)) break;
       const auto end = Wall::now();
-      if (profile) {
-        draw_us += std::chrono::duration_cast<std::chrono::microseconds>(end - start).count();
-        ++frames;
-      }
       deadline = std::max(deadline + 16667us, end);
       std::this_thread::sleep_until(deadline);
     }

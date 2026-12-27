@@ -3,14 +3,22 @@
 #include "simulation.hpp"
 #include <atomic>
 #include <condition_variable>
+#include <memory>
 #include <mutex>
+#include <string>
 
 struct GLFWwindow;
+class FrameProfiler;
 
 class Viewer {
  public:
-  explicit Viewer(const mjModel * model);
+  Viewer(const mjModel * model, const std::string & presentation, bool profile);
   ~Viewer();
+  struct Stats {
+    unsigned frames{}, gpu_samples{};
+    double prepare_ms{}, render_ms{}, swap_ms{}, gpu_ms{}, mesh_faces{};
+  };
+  Stats takeStats();
   struct Shared {
     std::mutex mutex;
     // Hand off between ticks even when physics has continuous catch-up work.
@@ -25,6 +33,8 @@ class Viewer {
   void updateControls(Sentry * arm, bool paused, double x, double y);
   const mjModel * model_;
   GLFWwindow * window_;
+  bool buffered_{};
+  std::unique_ptr<FrameProfiler> profiler_;
   mjvCamera camera_{};
   mjvCamera saved_camera_{};
   mjvOption options_{};

@@ -33,6 +33,9 @@ def generate_launch_description():
                               description='Print FPS, real-time factor and timings every 3 s'),
         DeclareLaunchArgument('nvidia', default_value='false',
                               description='Request NVIDIA PRIME OpenGL offload on hybrid Linux systems'),
+        DeclareLaunchArgument('presentation', default_value='auto',
+                              choices=['auto', 'direct', 'buffered'],
+                              description='Auto uses a resolved framebuffer for PRIME offload'),
         SetEnvironmentVariable('__NV_PRIME_RENDER_OFFLOAD', '1',
                                condition=IfCondition(LaunchConfiguration('nvidia'))),
         SetEnvironmentVariable('__GLX_VENDOR_LIBRARY_NAME', 'nvidia',
@@ -51,6 +54,7 @@ def generate_launch_description():
                  'appearance': LaunchConfiguration('appearance'),
                  'exclude_cad_ring': ParameterValue(LaunchConfiguration('exclude_cad_ring'), value_type=bool),
                  'profile': ParameterValue(LaunchConfiguration('profile'), value_type=bool),
+                 'presentation': LaunchConfiguration('presentation'),
                  'headless': ParameterValue(LaunchConfiguration('headless'), value_type=bool),
              }]),
     ])

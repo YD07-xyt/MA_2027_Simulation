@@ -1,4 +1,5 @@
 #include "viewer.hpp"
+#include "frame_profiler.hpp"
 #include "visibility.hpp"
 
 #include <GLFW/glfw3.h>
@@ -6,20 +7,33 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
 
-Viewer::Viewer(const mjModel * model) : model_(model) {
+Viewer::Viewer(const mjModel * model, const std::string & presentation, bool profile) : model_(model) {
+  if (presentation != "auto" && presentation != "buffered" && presentation != "direct")
+    throw std::invalid_argument("Unknown presentation: " + presentation);
+  const auto * prime = std::getenv("__NV_PRIME_RENDER_OFFLOAD");
+  buffered_ = presentation == "buffered" ||
+              (presentation == "auto" && prime && std::string(prime) == "1");
+  glfwSetErrorCallback([](int code, const char * reason) {
+    std::fprintf(stderr, "[viewer] GLFW error 0x%x: %s\n", code, reason);
+  });
   if (!glfwInit()) throw std::runtime_error("GLFW unavailable; try headless:=true");
-  glfwWindowHint(GLFW_SAMPLES, 4);
+  // With PRIME, resolve MSAA on the rendering GPU before handing a normal
+  // double-buffered surface to the desktop compositor.
+  glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+  glfwWindowHint(GLFW_DOUBLEBUFFER, GLFW_TRUE);
+  glfwWindowHint(GLFW_SAMPLES, buffered_ ? 0 : 4);
   window_ = glfwCreateWindow(1200, 850, "MA 2027 | MuJoCo", nullptr, nullptr);
   if (!window_) {
     glfwTerminate();
     throw std::runtime_error("Cannot create window; try headless:=true");
   }
   glfwMakeContextCurrent(window_);
-  glfwSwapInterval(0);
+  glfwSwapInterval(buffered_ ? 1 : 0);
   mjv_defaultCamera(&camera_);
   camera_.azimuth = 90;
   camera_.elevation = -68;
@@ -30,6 +44,19 @@ Viewer::Viewer(const mjModel * model) : model_(model) {
   mjv_makeScene(model, &scene_, model->ngeom + 100);
   mjr_defaultContext(&context_);
   mjr_makeContext(model, &context_, mjFONTSCALE_150);
+  if (!context_.windowAvailable || !context_.windowDoublebuffer ||
+      (buffered_ && (!context_.offFBO || !glfwGetProcAddress("glBlitFramebuffer")))) {
+    mjr_freeContext(&context_);
+    mjv_freeScene(&scene_);
+    glfwDestroyWindow(window_);
+    glfwTerminate();
+    throw std::runtime_error("Requested framebuffer unavailable. Try nvidia:=false presentation:=direct");
+  }
+  if (profile) profiler_ = std::make_unique<FrameProfiler>();
+  std::fprintf(stderr, "[viewer] presentation=%s | MSAA %d | swap interval requested %d\n",
+               buffered_ ? "buffered" : "direct",
+               buffered_ ? context_.offSamples : context_.windowSamples, buffered_ ? 1 : 0);
+  glfwShowWindow(window_);
   glfwSetWindowUserPointer(window_, this);
   glfwSetWindowFocusCallback(window_, [](GLFWwindow * win, int focused) {
     if (!focused) static_cast<Viewer *>(glfwGetWindowUserPointer(win))->lost_focus_ = true;
@@ -78,10 +105,15 @@ Viewer::Viewer(const mjModel * model) : model_(model) {
 }
 
 Viewer::~Viewer() {
+  profiler_.reset();
   mjr_freeContext(&context_);
   mjv_freeScene(&scene_);
   glfwDestroyWindow(window_);
   glfwTerminate();
+}
+
+Viewer::Stats Viewer::takeStats() {
+  return profiler_ ? profiler_->take() : Stats{};
 }
 
 void Viewer::updateControls(Sentry * arm, bool paused, double x, double y) {
@@ -193,6 +225,7 @@ static std::string matchOverlay(const arena::Match & m, mjvScene & scene, bool l
 }
 
 bool Viewer::draw(Simulation & sim, Shared & state) {
+  if (profiler_) profiler_->start();
   glfwPollEvents();
   double x, y;
   glfwGetCursorPos(window_, &x, &y);
@@ -213,7 +246,7 @@ bool Viewer::draw(Simulation & sim, Shared & state) {
   if (glfwWindowShouldClose(window_)) return false;
   mjrRect viewport{};
   glfwGetFramebufferSize(window_, &viewport.width, &viewport.height);
-  if (!viewport.width || !viewport.height) return true;
+  if (!viewport.width || !viewport.height || glfwGetWindowAttrib(window_, GLFW_ICONIFIED)) return true;
   const bool rotate = glfwGetMouseButton(window_, GLFW_MOUSE_BUTTON_LEFT);
   if (!captured_ && !previous && !radar_view_ &&
       (rotate || glfwGetMouseButton(window_, GLFW_MOUSE_BUTTON_RIGHT))) {
@@ -291,6 +324,11 @@ bool Viewer::draw(Simulation & sim, Shared & state) {
   lock.unlock();
   // Leave extra room at silhouette edges for shadow-map filtering.
   cullInvisible(scene_, viewport, .10 + .005 * model_->stat.extent);
+  if (profiler_) profiler_->render(model_, scene_);
+  if (buffered_) {
+    mjr_resizeOffscreen(viewport.width, viewport.height, &context_);
+    mjr_setBuffer(mjFB_OFFSCREEN, &context_);
+  }
   mjr_render(viewport, &scene_, &context_);
   mjr_overlay(mjFONT_NORMAL, mjGRID_TOPLEFT, viewport, status, use_lift ? lift : label, &context_);
   if (sentry) {
@@ -306,6 +344,12 @@ bool Viewer::draw(Simulation & sim, Shared & state) {
                   "Take / release\nMove / fast\nTurn base\nSpin / follow\nBrake\nBig yaw / pitch\nSmall yaw\nCenter / fold\nView / zoom\nMid-360\n3v3 names\nRelease / exit",
                   &context_);
   }
+  if (buffered_) {
+    mjr_blitBuffer(viewport, viewport, 1, 0, &context_);
+    mjr_setBuffer(mjFB_WINDOW, &context_);
+  }
+  if (profiler_) profiler_->swap(viewport);
   glfwSwapBuffers(window_);
+  if (profiler_) profiler_->finish();
   return true;
 }
