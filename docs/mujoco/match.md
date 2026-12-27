@@ -13,7 +13,7 @@ source install/setup.zsh
 ros2 launch ma_mujoco_sim match.launch.py nav_robot:=red1 profile:=true
 ```
 
-默认沿用系统显卡。查看启动日志的 `OpenGL renderer` 确认实际选卡。若窗口黑屏或帧率低，请参考[显示路径与性能对照](sentry.md#窗口黑屏或帧率低)。
+默认沿用系统显卡。查看启动日志的 `OpenGL renderer` 确认实际选卡。启动时加 `fullscreen:=true` 可直接全屏，运行中按 **F11** 或 **Alt+Enter** 切换。若窗口黑屏或帧率低，请参考[显示路径与性能对照](sentry.md#窗口黑屏或帧率低)。
 
 将 `nav_robot` 改为 `blue1` 可换边。原有 `headless`、`mid360`、`nvidia` 参数可用。窗口右上角显示双方比赛数据，N 切换车号、装置标记和卡区圆盘，F 跟随，H 切换按键帮助，M 接管底盘。圆盘红蓝表示阵地控制方，黄色表示争夺，绿色表示补给区。圆盘和命中示意线只在观察窗口显示，不参与物理碰撞和雷达测距。红蓝控制度和伤害均按红在前、蓝在后排列。按 M 时外部速度指令被忽略，策略的姿态与目标通道仍独立工作。
 

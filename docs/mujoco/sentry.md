@@ -43,7 +43,9 @@ ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 robot:=sentry nav
 ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 robot:=sentry teams:=true mid360:=true profile:=true
 ```
 
-两个入口都默认 `nvidia:=false`，沿用系统选择。先看启动日志的 `OpenGL renderer`。若已显示 NVIDIA，无需额外指定。若为 llvmpipe 或 softpipe，检查显卡驱动、远程桌面和 3D 加速。已配置 [NVIDIA PRIME](https://download.nvidia.com/XFree86/Linux-x86_64/570.124.04/README/primerenderoffload.html) 的双显卡 Linux 电脑可用 `nvidia:=true` 请求独显，并再次核对实际渲染器。
+两个入口都默认 `nvidia:=false`，沿用系统选择。先看启动日志的 `OpenGL renderer`。若已显示 NVIDIA，无需额外指定。若为 llvmpipe 或 softpipe，检查显卡驱动、远程桌面和 3D 加速。
+
+`nvidia:=true` 优先使用 NVIDIA。启动器先用仿真程序创建一个隐藏的 GLFW 窗口探测系统渲染器。若系统已经选择 NVIDIA，日志会显示 `no PRIME override needed`，保留原有环境。若系统默认使用其他显卡，启动器再单独探测 [NVIDIA PRIME](https://download.nvidia.com/XFree86/Linux-x86_64/580.95.05/README/primerenderoffload.html)，确认能使用 NVIDIA 后才为仿真进程设置 PRIME。探测失败时保留系统选择。`headless:=true` 跳过探测。
 
 保持场地、车辆、窗口大小和机位一致，正常运行时对比至少三次日志。先观察无人订阅的情况，再在另一终端执行 `ros2 topic hz /livox/points`，或接入实际导航。每 3 秒输出一次统计。
 
@@ -59,6 +61,8 @@ ros2 launch ma_mujoco_sim simulation.launch.py world:=RMUC2027 robot:=sentry tea
 雷达工作线程按每毫秒的位姿快照顺序计算，不丢采样。每 100 ms 仿真时间检查一次三个点云话题的订阅状态，全部空闲时暂停射线查询。重新订阅后从下一完整扫描帧恢复，首帧在发现订阅后最多需要约 0.2 秒仿真时间。扫描相位与时间戳按仿真时间继续，IMU 独立发布。帧末若计算尚未完成，仿真会等到结果就绪。
 
 ### 窗口黑屏或帧率低
+
+启动时加 `fullscreen:=true`，或在仿真窗口按 **F11** 或 **Alt+Enter** 切换全屏。使用窗口占比最大的显示器及其当前分辨率和刷新率。全屏像素数可能增加，对比帧率时请保持相同窗口大小。最小化或帧缓冲区为空时停止绘制，物理和比赛继续运行。`profile:=true` 会记录暂停绘制和恢复的时刻。
 
 `presentation:=auto` 在 `__NV_PRIME_RENDER_OFFLOAD=1` 时用 `buffered`，否则用 `direct`。两种方式都请求 4 倍抗锯齿。direct 直接绘制到窗口，交换间隔为 0。buffered 用 [MuJoCo 的离屏缓冲区](https://mujoco.readthedocs.io/en/3.3.7/APIreference/APIfunctions.html#mjr-blitbuffer) 按窗口实际像素绘制场地和文字，合成后交给普通双缓冲窗口，请求交换间隔为 1。窗口缩放时同步调整离屏尺寸。
 
@@ -103,7 +107,8 @@ ros2 launch ma_mujoco_sim match.launch.py nav_robot:=red1 mid360:=true \
 | R / T | 将大 yaw 对齐当前底盘航向并让小 yaw、俯仰归零 / 切换折叠 |
 | L / 滚轮 | 查看或退出 Mid-360 外观特写 / 缩放。特写跟随大 yaw 上的雷达圆罩 |
 | F / C / V | 跟随或全场 / 碰撞体 / 场馆布景 |
-| M / Esc | 手动时释放鼠标、停止手动底盘运动并交还 ROS 2。观察状态按 Esc 关闭 |
+| F11 或 Alt+Enter | 切换全屏与窗口模式 |
+| M / Esc | 手动时释放鼠标、停止手动底盘运动并交还 ROS 2。观察时 Esc 先退出全屏，在窗口模式下关闭程序 |
 
 手动模式在仿真进程内直接驱动控制器，不向 ROS 2 话题回发指令。接管时忽略外部运动命令，保留传感器、状态输出和服务。`/chassis/mode` 的 `stop` 可立即中断接管。失焦、最小化、暂停或重置也会退出手动模式。交还后新的 ROS 2 指令可立即生效。折叠目标在普通交接时保留。
 

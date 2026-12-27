@@ -11,7 +11,8 @@ from launch_ros.substitutions import FindPackageShare
 def generate_launch_description():
     share = FindPackageShare('ma_mujoco_sim')
     simulator = PathJoinSubstitution([share, 'launch', 'simulation.launch.py'])
-    flags = ('headless', 'mid360', 'profile', 'nvidia', 'presentation', 'gpu_culling', 'nav_robot')
+    flags = ('headless', 'fullscreen', 'mid360', 'profile', 'nvidia', 'presentation',
+             'gpu_culling', 'nav_robot')
     args = {key: LaunchConfiguration(key) for key in flags}
     args.update(world='RMUC2027', robot='sentry', teams='true', competition='true',
                 team_config=LaunchConfiguration('match_config'),
@@ -26,6 +27,7 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('nav_robot', default_value='red1', choices=['red1', 'blue1']),
         DeclareLaunchArgument('headless', default_value='false'),
+        DeclareLaunchArgument('fullscreen', default_value='false'),
         DeclareLaunchArgument('mid360', default_value='true'),
         DeclareLaunchArgument('profile', default_value='false'),
         DeclareLaunchArgument('nvidia', default_value='false'),

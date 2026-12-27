@@ -27,6 +27,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <thread>
 
 using namespace std::chrono_literals;
@@ -474,10 +475,12 @@ void run(const rclcpp::Node::SharedPtr & node) {
   const bool profile = node->declare_parameter("profile", false);
   const auto presentation = node->declare_parameter<std::string>("presentation", "auto");
   const bool gpu_culling = node->declare_parameter("gpu_culling", false);
+  const bool fullscreen = node->declare_parameter("fullscreen", false);
   // Build the sensor scene before displaying a window that cannot yet repaint.
   Bridge bridge(*node, sim, share);
   std::unique_ptr<Viewer> viewer;
-  if (!headless) viewer = std::make_unique<Viewer>(sim.model(), presentation, profile, gpu_culling);
+  if (!headless)
+    viewer = std::make_unique<Viewer>(sim.model(), presentation, profile, gpu_culling, fullscreen);
   rclcpp::executors::SingleThreadedExecutor executor;
   executor.add_node(node);
   RCLCPP_INFO(node->get_logger(), "MuJoCo %s | %s | %s", mj_versionString(), world.c_str(),
@@ -584,6 +587,12 @@ void run(const rclcpp::Node::SharedPtr & node) {
 }
 
 int main(int argc, char ** argv) {
+  if (argc == 2 && std::string(argv[1]) == "--probe-renderer") {
+    const auto renderer = Viewer::probeRenderer();
+    if (renderer.empty()) return 1;
+    std::puts(renderer.c_str());
+    return 0;
+  }
   rclcpp::init(argc, argv);
   int status = 0;
   try {

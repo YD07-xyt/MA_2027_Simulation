@@ -13,7 +13,9 @@ class GpuCuller;
 
 class Viewer {
  public:
-  Viewer(const mjModel * model, const std::string & presentation, bool profile, bool gpu_culling);
+  static std::string probeRenderer();
+  Viewer(const mjModel * model, const std::string & presentation, bool profile, bool gpu_culling,
+         bool fullscreen);
   ~Viewer();
   struct Stats {
     unsigned frames{}, gpu_samples{};
@@ -31,9 +33,12 @@ class Viewer {
   bool draw(Simulation & sim, Shared & state);
 
  private:
+  void toggleFullscreen();
   void updateControls(Sentry * arm, bool paused, double x, double y);
   const mjModel * model_;
   GLFWwindow * window_;
+  bool toggle_fullscreen_{}, was_maximized_{}, suspended_{};
+  int window_x_{}, window_y_{}, window_width_{1200}, window_height_{850};
   bool buffered_{};
   std::unique_ptr<FrameProfiler> profiler_;
   std::unique_ptr<GpuCuller> culler_;

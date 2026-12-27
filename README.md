@@ -37,7 +37,7 @@ source install/setup.bash
 ros2 launch ma_mujoco_sim simulation.launch.py
 ```
 
-窗口左上角显示仿真时间和导航车坐标。红方初始朝 +X，蓝方朝 −X。按 `F` 切换底盘跟随和全场视角，`C` 切换碰撞代理，`V` 切换 RMUC 外围围挡和场馆布景。鼠标左键拖动旋转，右键平移，滚轮缩放，Esc 退出。无显示器时追加 `headless:=true`。
+窗口左上角显示仿真时间和导航车坐标。红方初始朝 +X，蓝方朝 −X。按 `F` 切换底盘跟随和全场视角，`C` 切换碰撞代理，`V` 切换 RMUC 外围围挡和场馆布景。鼠标左键拖动旋转，右键平移，滚轮缩放。按 `F11` 或 `Alt+Enter` 切换全屏，也可用 `fullscreen:=true` 启动。Esc 依次释放手动控制、退出全屏、关闭窗口。无显示器时追加 `headless:=true`。
 
 本仓库的 `livox_ros_driver2` 仅生成官方消息接口。已有同名完整驱动的工作区应只保留一份同名包；使用外部安装时先加载对应环境，构建加 `--packages-ignore livox_ros_driver2`。
 

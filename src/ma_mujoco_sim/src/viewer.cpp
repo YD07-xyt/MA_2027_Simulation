@@ -13,8 +13,25 @@
 #include <sstream>
 #include <stdexcept>
 
+// Run in a short-lived process before starting ROS. PRIME/GLX vendor
+// selection must precede OpenGL initialization in the real viewer process.
+std::string Viewer::probeRenderer() {
+  if (!glfwInit()) return {};
+  glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+  glfwWindowHint(GLFW_SAMPLES, 4);
+  std::string result;
+  if (auto * probe = glfwCreateWindow(64, 64, "MA GPU probe", nullptr, nullptr)) {
+    glfwMakeContextCurrent(probe);
+    if (const auto * name = glGetString(GL_RENDERER))
+      result = reinterpret_cast<const char *>(name);
+    glfwDestroyWindow(probe);
+  }
+  glfwTerminate();
+  return result;
+}
+
 Viewer::Viewer(const mjModel * model, const std::string & presentation, bool profile,
-               bool gpu_culling) : model_(model) {
+               bool gpu_culling, bool fullscreen) : model_(model), toggle_fullscreen_(fullscreen) {
   if (presentation != "auto" && presentation != "buffered" && presentation != "direct")
     throw std::invalid_argument("Unknown presentation: " + presentation);
   const auto * prime = std::getenv("__NV_PRIME_RENDER_OFFLOAD");
@@ -28,8 +45,9 @@ Viewer::Viewer(const mjModel * model, const std::string & presentation, bool pro
   // double-buffered surface to the desktop compositor.
   glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
   glfwWindowHint(GLFW_DOUBLEBUFFER, GLFW_TRUE);
+  glfwWindowHint(GLFW_AUTO_ICONIFY, GLFW_FALSE);
   glfwWindowHint(GLFW_SAMPLES, buffered_ ? 0 : 4);
-  window_ = glfwCreateWindow(1200, 850, "MA 2027 | MuJoCo", nullptr, nullptr);
+  window_ = glfwCreateWindow(window_width_, window_height_, "MA 2027 | MuJoCo", nullptr, nullptr);
   if (!window_) {
     glfwTerminate();
     throw std::runtime_error("Cannot create window; try headless:=true");
@@ -71,13 +89,16 @@ Viewer::Viewer(const mjModel * model, const std::string & presentation, bool pro
   glfwSetWindowFocusCallback(window_, [](GLFWwindow * win, int focused) {
     if (!focused) static_cast<Viewer *>(glfwGetWindowUserPointer(win))->lost_focus_ = true;
   });
-  glfwSetKeyCallback(window_, [](GLFWwindow * win, int key, int, int action, int) {
+  glfwSetKeyCallback(window_, [](GLFWwindow * win, int key, int, int action, int mods) {
     if (action != GLFW_PRESS) return;
     auto * v = static_cast<Viewer *>(glfwGetWindowUserPointer(win));
     if (key == GLFW_KEY_ESCAPE) {
       if (v->captured_) v->keys_.escape = true;
+      else if (glfwGetWindowMonitor(win)) v->toggle_fullscreen_ = true;
       else glfwSetWindowShouldClose(win, GLFW_TRUE);
     }
+    if (key == GLFW_KEY_F11 || (key == GLFW_KEY_ENTER && (mods & GLFW_MOD_ALT)))
+      v->toggle_fullscreen_ = true;
     if (key == GLFW_KEY_N) v->show_names_ = !v->show_names_;
     if (key == GLFW_KEY_B && v->culler_ && v->culler_->enabled()) {
       v->use_culling_ = !v->use_culling_;
@@ -129,6 +150,44 @@ Viewer::~Viewer() {
 
 Viewer::Stats Viewer::takeStats() {
   return profiler_ ? profiler_->take() : Stats{};
+}
+
+void Viewer::toggleFullscreen() {
+  toggle_fullscreen_ = false;
+  if (glfwGetWindowMonitor(window_)) {
+    glfwSetWindowMonitor(window_, nullptr, window_x_, window_y_,
+                         window_width_, window_height_, GLFW_DONT_CARE);
+    if (was_maximized_) glfwMaximizeWindow(window_);
+  } else {
+    // Choose the display containing the largest part of the current window.
+    glfwGetWindowPos(window_, &window_x_, &window_y_);
+    glfwGetWindowSize(window_, &window_width_, &window_height_);
+    if (window_width_ <= 0 || window_height_ <= 0) return;
+    was_maximized_ = glfwGetWindowAttrib(window_, GLFW_MAXIMIZED);
+    GLFWmonitor * monitor = glfwGetPrimaryMonitor();
+    int count = 0, best = 0;
+    auto ** monitors = glfwGetMonitors(&count);
+    for (int i = 0; i < count; ++i) {
+      const auto * mode = glfwGetVideoMode(monitors[i]);
+      if (!mode) continue;
+      int x, y;
+      glfwGetMonitorPos(monitors[i], &x, &y);
+      const int w = std::min(x+mode->width, window_x_+window_width_) - std::max(x, window_x_);
+      const int h = std::min(y+mode->height, window_y_+window_height_) - std::max(y, window_y_);
+      if (w > 0 && h > 0 && w*h > best) {
+        monitor = monitors[i];
+        best = w*h;
+      }
+    }
+    const auto * mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
+    if (!mode) {
+      std::fprintf(stderr, "[viewer] Cannot determine desktop video mode, staying windowed\n");
+      return;
+    }
+    glfwSetWindowMonitor(window_, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
+  }
+  glfwGetCursorPos(window_, &x_, &y_);
+  std::fprintf(stderr, "[viewer] display=%s\n", glfwGetWindowMonitor(window_) ? "fullscreen" : "windowed");
 }
 
 void Viewer::updateControls(Sentry * arm, bool paused, double x, double y) {
@@ -242,6 +301,9 @@ static std::string matchOverlay(const arena::Match & m, mjvScene & scene, bool l
 bool Viewer::draw(Simulation & sim, Shared & state) {
   if (profiler_) profiler_->start();
   glfwPollEvents();
+  // GLFW mode changes can trigger callbacks. Perform them outside key
+  // callbacks and before locking the physics state.
+  if (toggle_fullscreen_ && !glfwWindowShouldClose(window_)) toggleFullscreen();
   double x, y;
   glfwGetCursorPos(window_, &x, &y);
   state.requested.store(true);
@@ -261,7 +323,13 @@ bool Viewer::draw(Simulation & sim, Shared & state) {
   if (glfwWindowShouldClose(window_)) return false;
   mjrRect viewport{};
   glfwGetFramebufferSize(window_, &viewport.width, &viewport.height);
-  if (!viewport.width || !viewport.height || glfwGetWindowAttrib(window_, GLFW_ICONIFIED)) return true;
+  const bool iconified = glfwGetWindowAttrib(window_, GLFW_ICONIFIED);
+  const bool suspended = iconified || !viewport.width || !viewport.height;
+  if (profiler_ && suspended_ != suspended)
+    std::fprintf(stderr, "[viewer] %s\n", !suspended ? "drawing resumed" :
+                 (iconified ? "drawing suspended: minimized" : "drawing suspended: empty framebuffer"));
+  suspended_ = suspended;
+  if (suspended) return true;
   const bool rotate = glfwGetMouseButton(window_, GLFW_MOUSE_BUTTON_LEFT);
   if (!captured_ && !previous && !radar_view_ &&
       (rotate || glfwGetMouseButton(window_, GLFW_MOUSE_BUTTON_RIGHT))) {
@@ -364,8 +432,8 @@ bool Viewer::draw(Simulation & sim, Shared & state) {
       mjr_overlay(mjFONT_NORMAL,mjGRID_TOPRIGHT,viewport,board.c_str(),"",&context_);
     if (help_)
       mjr_overlay(mjFONT_NORMAL, mjGRID_TOPRIGHT, viewport,
-                  "M\nWASD / Shift\nQ E\nG / X\nSpace\nMouse X / Y\nRMB + X\nR / T\nF / Wheel\nL\nN\nEsc",
-                  "Take / release\nMove / fast\nTurn base\nSpin / follow\nBrake\nBig yaw / pitch\nSmall yaw\nCenter / fold\nView / zoom\nMid-360\n3v3 names\nRelease / exit",
+                  "M\nWASD / Shift\nQ E\nG / X\nSpace\nMouse X / Y\nRMB + X\nR / T\nF / Wheel\nL\nN\nF11 / Alt+Enter\nEsc",
+                  "Take / release\nMove / fast\nTurn base\nSpin / follow\nBrake\nBig yaw / pitch\nSmall yaw\nCenter / fold\nView / zoom\nMid-360\n3v3 names\nFullscreen\nRelease / window / exit",
                   &context_);
   }
   if (buffered_) {
