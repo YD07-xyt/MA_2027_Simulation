@@ -100,7 +100,34 @@ void TeamConfig::validate() const {
   }
 }
 
+void Simulation::enableMatch(const arena::Config & config) {
+  if (robotCount() != 6 || !sentry()) throw std::invalid_argument("Match requires six articulated robots");
+  arena::Match::Names names;
+  for (size_t i = 0; i < names.size(); ++i) names[i] = robotName(i);
+  match_ = std::make_unique<arena::Match>(config,names);
+}
+
+void Simulation::updateMatch() {
+  arena::Match::Positions positions;
+  for (size_t i = 0; i < positions.size(); ++i) {
+    const auto * p = data()->xpos + 3*baseBody(i);
+    positions[i] = {p[0],p[1],p[2]};
+  }
+  match_->advance(positions, [this](arena::Point a, arena::Point b, bool facility) {
+    // Static collision layer only. Allow a ray to terminate on the target housing.
+    const mjtByte groups[mjNGROUP]{0,0,0,1,0,0};
+    const double origin[]{a.x,a.y,a.z};
+    double dir[]{b.x-a.x,b.y-a.y,b.z-a.z};
+    const double length = mju_normalize3(dir);
+    if (length < .01) return true;
+    int geom = -1;
+    const double hit = mj_ray(model(),data(),origin,dir,groups,1,-1,&geom);
+    return hit < 0 || hit >= length - (facility ? .68 : .04);
+  });
+}
+
 void Simulation::reset() {
+  if (match_) enableMatch(match_->cfg);
   const int spawn = mj_name2id(model(), mjOBJ_KEY, "spawn");
   if (spawn >= 0) mj_resetDataKeyframe(model(), data(), spawn);
   else mj_resetData(model(), data());
@@ -109,6 +136,7 @@ void Simulation::reset() {
     auto & robot = vehicles_[slot];
     robot.drive = {};
     robot.waypoint = 4;
+    robot.override_until = 0;
     robot.depart = .45;  // let the supports settle
     if (robotCount() == 1) continue;
     const auto & p = team_.slots[slot].path;
@@ -123,12 +151,24 @@ void Simulation::reset() {
 }
 
 void Simulation::command(Command target) {
+  if (!mobile()) return;
   if (sentry()) sentry()->command(target);
   else vehicles_.front().drive.command(target, data()->time);
 }
 
+void Simulation::overridePatrol(size_t slot, Command target) {
+  if (!slot || !match_ || !mobile(slot)) return;
+  auto & robot = vehicles_.at(slot);
+  robot.override_cmd = target;
+  robot.override_until = data()->time + .25;
+}
+
 void Simulation::patrol(size_t slot) {
   auto & robot = vehicles_[slot];
+  if (data()->time < robot.override_until) {
+    robot.arm->command(robot.override_cmd);
+    return;
+  }
   const auto & path = team_.slots[slot].path;
   const auto * pos = data()->xpos + 3*robot.base;
   const double dx = path[robot.waypoint]-pos[0], dy = path[robot.waypoint+1]-pos[1];
@@ -238,7 +278,12 @@ void Simulation::applyExtension() {
 void Simulation::step(bool sample_imu) {
   mju_zero(data()->qfrc_applied, model()->nv);
   for (size_t slot=0; slot<robotCount(); ++slot) {
-    if (slot) patrol(slot);
+    if (!mobile(slot)) {
+      auto * arm = vehicles_[slot].arm.get();
+      if (arm->manual()) arm->setManual(false);
+      arm->mode("normal");
+      arm->command({});
+    } else if (slot) patrol(slot);
     applyContactForces(slot);
   }
   if (hasExtension()) applyExtension();
@@ -247,14 +292,15 @@ void Simulation::step(bool sample_imu) {
   if (m->opt.integrator == mjINT_RK4) {
     mj_step(m, d);
     mj_forward(m, d);
-    return;
+  } else {
+    // step1 at the end of the previous tick already computed the current
+    // contacts and velocities. Only controls and applied forces have changed.
+    if (d->time == 0) mj_step1(m, d);
+    mj_step2(m, d);
+    mj_step1(m, d);
+    // Match the original post-integration acceleration at the IMU timestamp
+    // without repeating collision detection, kinematics or mass factorization.
+    if (sample_imu) mj_forwardSkip(m, d, mjSTAGE_VEL, 0);
   }
-  // step1 at the end of the previous tick already computed the current
-  // contacts and velocities. Only controls and applied forces have changed.
-  if (d->time == 0) mj_step1(m, d);
-  mj_step2(m, d);
-  mj_step1(m, d);
-  // Match the original post-integration acceleration at the IMU timestamp
-  // without repeating collision detection, kinematics or mass factorization.
-  if (sample_imu) mj_forwardSkip(m, d, mjSTAGE_VEL, 0);
+  if (match_ && std::llround(d->time*1000) % 100 == 0) updateMatch();
 }

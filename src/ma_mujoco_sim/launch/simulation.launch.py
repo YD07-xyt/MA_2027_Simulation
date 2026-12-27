@@ -27,6 +27,8 @@ def generate_launch_description():
                               description='MA27 original A, CAD B, or materialized B; auto honors exclude_cad_ring'),
         DeclareLaunchArgument('exclude_cad_ring', default_value='false',
                               description='MA27 comparison only: exclude the suspected CAD reference ring'),
+        DeclareLaunchArgument('competition', default_value='false'),
+        DeclareLaunchArgument('demo_navigation', default_value='false'),
         DeclareLaunchArgument('profile', default_value='false',
                               description='Print FPS, real-time factor and timings every 3 s'),
         DeclareLaunchArgument('nvidia', default_value='false',
@@ -38,6 +40,8 @@ def generate_launch_description():
         DeclareLaunchArgument('headless', default_value='false'),
         Node(package='ma_mujoco_sim', executable='simulation', output='screen',
              on_exit=Shutdown(), parameters=[LaunchConfiguration('config'), LaunchConfiguration('team_config'), {
+                 'competition': ParameterValue(LaunchConfiguration('competition'), value_type=bool),
+                 'demo_navigation': ParameterValue(LaunchConfiguration('demo_navigation'), value_type=bool),
                  'teams': ParameterValue(LaunchConfiguration('teams'), value_type=bool),
                  'nav_robot': LaunchConfiguration('nav_robot'),
                  'robot': LaunchConfiguration('robot'),

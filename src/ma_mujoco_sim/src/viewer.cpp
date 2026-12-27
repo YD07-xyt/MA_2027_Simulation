@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <iomanip>
+#include <sstream>
 #include <stdexcept>
 
 Viewer::Viewer(const mjModel * model) : model_(model) {
@@ -135,6 +137,61 @@ const char * Viewer::renderer() const {
   return name ? reinterpret_cast<const char *>(name) : "unknown";
 }
 
+// Prepared under the simulation lock. All labels and tracers are viewer-only.
+static std::string matchOverlay(const arena::Match & m, mjvScene & scene, bool labels, bool paused) {
+  std::ostringstream hud;
+  const int left = m.tick < 0 ? (9-m.tick)/10 : m.remaining();
+  hud << (paused ? "PAUSED" : m.phase()) << "  " << left/60 << ':'
+      << std::setfill('0') << std::setw(2) << left%60 << "   RED / BLUE";
+  if (m.finished) hud << "\nResult  " << m.winner << "  (" << m.reason << ")";
+  hud << "\nControl  " << m.score[0] << " / " << m.score[1]
+      << "    DMG  " << m.damage[0] << " / " << m.damage[1];
+  // Translucent card footprints are annotations only, above the local slope.
+  auto card = [&](arena::Point p, int team, bool contested) {
+    if (!labels || scene.ngeom >= scene.maxgeom) return;
+    const double size[]{m.cfg.radius,m.cfg.radius,.002};
+    const double pos[]{p.x,p.y,p.z-.094};
+    const float red[]{.98f,.18f,.12f,.27f}, blue[]{.10f,.45f,1.f,.27f};
+    const float amber[]{1.f,.71f,.05f,.42f}, green[]{.12f,.96f,.46f,.33f};
+    const float * color = contested ? amber : team < 0 ? green : team ? blue : red;
+    mjv_initGeom(&scene.geoms[scene.ngeom++],mjGEOM_CYLINDER,size,pos,nullptr,color);
+  };
+  for (const auto & s : m.cfg.sites) card(s.supply,-1,false);
+  for (const auto & d : m.devices) {
+    const auto & site = m.cfg.sites[d.home];
+    card(d.base ? site.base_card : site.outpost_card,d.control,d.contested);
+    card(d.base ? site.fort : site.hill,d.control,d.contested);
+    hud << '\n' << d.name << "  " << d.hp << "  " << (d.control ? 'B' : 'R')
+        << (d.full ? " full" : " temp");
+    if (d.contested) hud << " contested";
+    else if (d.progress) hud << " " << d.progress*2 << "%";
+    if (d.base && m.shield(d.home)) hud << " protected";
+    if (d.armor_open) hud << " OPEN";
+    if (labels && scene.ngeom < scene.maxgeom) {
+      auto & label = scene.geoms[scene.ngeom++];
+      const double pos[]{d.pos.x,d.pos.y,d.pos.z+.45};
+      mjv_initGeom(&label,mjGEOM_LABEL,nullptr,pos,nullptr,nullptr);
+      std::snprintf(label.label,sizeof(label.label),"%s %d",d.name.c_str(),d.hp);
+    }
+  }
+  const auto & me = m.units.front();
+  hud << "\nS7  HP " << int(std::ceil(me.hp)) << "   Ammo " << me.ammo
+      << "   Heat " << int(me.heat) << '/' << me.spec.heat_limit
+      << "\n" << me.stance << "  " << me.target << "   Radar " << m.radar.tracks.size();
+  if (!me.hp) hud << "  Revive " << int(std::ceil(me.revive));
+  else if (me.weak) hud << "  WEAK";
+  for (const auto & shot : m.shots) {
+    if (scene.ngeom >= scene.maxgeom) break;
+    auto & line = scene.geoms[scene.ngeom++];
+    const float rgba[]{1.f,shot.hit ? .62f : .95f,.18f,shot.hit ? .95f : .3f};
+    const double start[]{shot.from.x,shot.from.y,shot.from.z};
+    const double end[]{shot.to.x,shot.to.y,shot.to.z};
+    mjv_initGeom(&line,mjGEOM_LINE,nullptr,nullptr,nullptr,rgba);
+    mjv_connector(&line,mjGEOM_LINE,shot.hit ? 2 : 1,start,end);
+  }
+  return hud.str();
+}
+
 bool Viewer::draw(Simulation & sim, Shared & state) {
   glfwPollEvents();
   double x, y;
@@ -144,10 +201,11 @@ bool Viewer::draw(Simulation & sim, Shared & state) {
   state.requested.store(false);
   state.acquired.notify_one();
   const bool paused = state.paused;
+  const bool locked = paused || !sim.mobile();
   const bool previous = captured_;
-  updateControls(sim.sentry(), paused, x, y);
+  updateControls(sim.sentry(), locked, x, y);
   if (previous != captured_) glfwGetCursorPos(window_, &x, &y);
-  if (toggle_extension_ && !paused && glfwGetWindowAttrib(window_, GLFW_FOCUSED)) {
+  if (toggle_extension_ && !locked && glfwGetWindowAttrib(window_, GLFW_FOCUSED)) {
     if (auto * arm = sim.sentry()) arm->fold(arm->targetRatio() < .5 ? 1 : 0);
     else sim.setExtension(sim.extensionTarget() < .5 ? 1 : 0);
   }
@@ -193,9 +251,16 @@ bool Viewer::draw(Simulation & sim, Shared & state) {
       const double pos[] = {p[0], p[1], p[2] + .45};
       auto & label = scene_.geoms[scene_.ngeom++];
       mjv_initGeom(&label, mjGEOM_LABEL, nullptr, pos, nullptr, nullptr);
-      std::snprintf(label.label, sizeof(label.label), "%s%s", slot ? "" : "NAV ", sim.robotName(slot).c_str());
+      if (auto * match = sim.match()) {
+        const auto & u = match->units[slot];
+        std::snprintf(label.label,sizeof(label.label),"%s%s %c%d %d HP%s",slot ? "" : "NAV ",
+                      u.name.c_str(),u.sentry() ? 'S' : 'I',u.number,int(std::ceil(u.hp)),
+                      !u.hp ? " DOWN" : u.weak ? " WEAK" : "");
+      } else std::snprintf(label.label, sizeof(label.label), "%s%s", slot ? "" : "NAV ", sim.robotName(slot).c_str());
     }
   }
+  const auto board = sim.match() && !radar_view_
+      ? matchOverlay(*sim.match(),scene_,show_names_,paused) : std::string{};
   char status[144];
   std::snprintf(status, sizeof(status), "%s%s%s   %.2f s     x %.2f   y %.2f   z %.3f m",
                  paused ? "PAUSED" : "RUN", sim.robotCount() > 1 ? "  3v3 NAV " : "",
@@ -233,6 +298,8 @@ bool Viewer::draw(Simulation & sim, Shared & state) {
                 captured_ ? manual : "ROS 2  |  M keyboard + mouse  |  L Mid-360  |  H help", "", &context_);
     if (radar_view_)
       mjr_overlay(mjFONT_NORMAL, mjGRID_BOTTOMRIGHT, viewport, "Mid-360 | L back", "", &context_);
+    if (!board.empty() && !help_)
+      mjr_overlay(mjFONT_NORMAL,mjGRID_TOPRIGHT,viewport,board.c_str(),"",&context_);
     if (help_)
       mjr_overlay(mjFONT_NORMAL, mjGRID_TOPRIGHT, viewport,
                   "M\nWASD / Shift\nQ E\nG / X\nSpace\nMouse X / Y\nRMB + X\nR / T\nF / Wheel\nL\nN\nEsc",

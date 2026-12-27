@@ -1,0 +1,13 @@
+std_msgs/Header header
+string phase
+string controlled_robot
+int32 countdown
+int32 remaining
+int32[2] control
+int32[2] damage
+string winner
+string reason
+geometry_msgs/Point supply
+float32 card_radius
+RobotStatus[] robots
+FacilityStatus[] facilities

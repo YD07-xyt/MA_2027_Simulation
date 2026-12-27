@@ -1,0 +1,52 @@
+ma_mujoco_sim:
+  ros__parameters:
+    match:
+      seconds: 420
+      countdown: 5
+      seed: 2027
+      base_hp: 10000
+      outpost_hp: 1000
+      rebuild_hp: 500
+      # [maximum HP, training ammunition, heat limit, cooling per second]
+      sentry: [400, 300, 260, 30]
+      infantry: [150, 150, 170, 5]
+      damage: 20
+      fire_interval: 3       # ticks of 100 ms
+      range: 10.0
+      accuracy: 0.65
+      bots_fire: true
+      radar_sigma: 0.25      # independent XY standard deviation in metres
+      radar_loss: 0.10
+      radar_range: 30.0
+      radar_delay: 2         # ticks of 100 ms
+      radius: 0.85
+      # Training landmarks [map X, Y, Z]. Card Z is expected base_link height.
+      red:
+        base: [2.4, 8.0, 0.85]
+        outpost: [10.9, 4.1, 0.86]
+        supply: [2.1, 2.1, 0.19]
+        base_card: [3.8, 8.0, 0.34]
+        fort: [6.55, 8.0, 0.53]
+        outpost_card: [11.9, 4.8, 0.56]
+        hill: [11.6, 7.0, 0.61]
+      blue:
+        base: [25.6, 8.0, 0.85]
+        outpost: [17.1, 11.9, 0.86]
+        supply: [25.9, 13.9, 0.19]
+        base_card: [24.2, 8.0, 0.34]
+        fort: [21.45, 8.0, 0.53]
+        outpost_card: [16.1, 11.2, 0.56]
+        hill: [16.4, 9.0, 0.61]
+    # Forward-deployed training scenario, not the official starting formation.
+    patrol:
+      speed: 1.15
+      arrival: 0.14
+      wait: 5.8
+      stop_distance: 0.95
+      RMUC2027:
+        red1:  [3.21, 9.60, 0.310, 0.0, 8.3, 9.85, 4.6, 9.8, 3.8, 8.0]
+        red2:  [1.80, 5.70, 0.295, 0.0, 8.30, 5.8, 2.1, 5.6, 2.1, 2.1]
+        red3:  [11.60, 7.0, 0.64, 0.0, 11.5, 10.8, 16.1, 11.2, 11.5, 10.8, 11.9, 4.8]
+        blue1: [24.79, 6.40, 0.310, 3.14159265, 19.7, 6.15, 23.4, 6.2, 24.2, 8.0]
+        blue2: [26.20, 10.30, 0.295, 3.14159265, 19.70, 10.2, 25.9, 10.4, 25.9, 13.9]
+        blue3: [16.40, 9.0, 0.64, 3.14159265, 16.5, 5.2, 11.9, 4.8, 16.5, 5.2, 16.1, 11.2]

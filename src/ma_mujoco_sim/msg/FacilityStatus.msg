@@ -1,0 +1,14 @@
+string name
+string owner
+geometry_msgs/Point position
+int32 hp
+int32 max_hp
+bool shielded
+bool armor_open
+float32 armor_progress
+string controlled_by
+bool full
+bool contested
+float32 capture_progress
+geometry_msgs/Point primary_card
+geometry_msgs/Point secondary_card

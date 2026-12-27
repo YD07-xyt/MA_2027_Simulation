@@ -16,6 +16,13 @@ foreach(dep IN LISTS ros_deps)
   find_package(${dep} REQUIRED)
 endforeach()
 
+find_package(rosidl_default_generators REQUIRED)
+rosidl_generate_interfaces(${PROJECT_NAME}
+  "msg/RobotStatus.msg" "msg/FacilityStatus.msg" "msg/Referee.msg"
+  "msg/RadarTrack.msg" "msg/Radar.msg" "msg/SentryOrder.msg" "msg/MatchEvent.msg"
+  DEPENDENCIES std_msgs geometry_msgs)
+ament_export_dependencies(rosidl_default_runtime)
+
 # The official wheel contains the C headers and versioned shared library.
 set(MUJOCO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../.cache/sdk/mujoco" CACHE PATH "MuJoCo wheel directory")
 set(mj_lib "${MUJOCO_ROOT}/libmujoco.so.3.3.7")
@@ -29,7 +36,7 @@ set_target_properties(mujoco PROPERTIES IMPORTED_LOCATION "${mj_lib}"
 add_library(contact_drive STATIC src/contact_drive.cpp)
 target_compile_features(contact_drive PUBLIC cxx_std_17)
 target_include_directories(contact_drive PUBLIC src)
-add_library(physics STATIC src/simulation.cpp src/sentry.cpp)
+add_library(physics STATIC src/simulation.cpp src/sentry.cpp src/match.cpp)
 target_link_libraries(physics PUBLIC contact_drive mujoco)
 add_library(lidar_scene STATIC src/lidar_scene.cpp)
 target_compile_features(lidar_scene PUBLIC cxx_std_17)
@@ -38,7 +45,7 @@ target_link_libraries(lidar_scene PUBLIC mujoco embree)
 add_library(mid360 STATIC src/mid360.cpp src/scan_worker.cpp)
 target_link_libraries(mid360 lidar_scene Threads::Threads)
 ament_target_dependencies(mid360 sensor_msgs livox_ros_driver2)
-add_executable(simulation src/main.cpp src/viewer.cpp)
+add_executable(simulation src/main.cpp src/viewer.cpp src/match_ros.cpp)
 set(team_scenes "${CMAKE_CURRENT_BINARY_DIR}/RMUL2027_3v3.xml"
                 "${CMAKE_CURRENT_BINARY_DIR}/RMUC2027_3v3.xml")
 add_custom_command(OUTPUT ${team_scenes}
@@ -49,10 +56,12 @@ add_custom_command(OUTPUT ${team_scenes}
   VERBATIM)
 add_custom_target(team_models DEPENDS ${team_scenes})
 add_dependencies(simulation team_models)
-target_link_libraries(simulation physics mid360 glfw OpenGL::GL)
+rosidl_get_typesupport_target(match_types ${PROJECT_NAME} "rosidl_typesupport_cpp")
+target_link_libraries(simulation physics mid360 glfw OpenGL::GL "${match_types}")
 ament_target_dependencies(simulation ${ros_deps})
 set_target_properties(simulation PROPERTIES INSTALL_RPATH "${MUJOCO_ROOT}")
 install(TARGETS simulation DESTINATION lib/${PROJECT_NAME})
+install(PROGRAMS scripts/match_demo.py DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY models launch patterns config DESTINATION share/${PROJECT_NAME})
 install(FILES ${team_scenes} DESTINATION share/${PROJECT_NAME}/models)
 
@@ -69,6 +78,8 @@ if(BUILD_TESTING)
   ament_add_gtest(test_sentry test/sentry.cpp TIMEOUT 180)
   target_link_libraries(test_sentry physics)
   target_compile_definitions(test_sentry PRIVATE MODELS="${CMAKE_CURRENT_SOURCE_DIR}/models")
+  ament_add_gtest(test_match test/match.cpp)
+  target_link_libraries(test_match physics)
   ament_add_gtest(test_teams test/teams.cpp TIMEOUT 180)
   target_link_libraries(test_teams physics lidar_scene)
   add_dependencies(test_teams team_models)

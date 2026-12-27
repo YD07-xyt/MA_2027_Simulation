@@ -3,6 +3,7 @@
 #include "mid360.hpp"
 #include "viewer.hpp"
 #include "scan_worker.hpp"
+#include "match_ros.hpp"
 
 #include <atomic>
 #include <mutex>
@@ -137,17 +138,20 @@ class Bridge {
         if (!paused_) sim_.setExtension(msg.data);
       });
     }
+    if (sim.match()) match_ = std::make_unique<MatchBridge>(node,sim,paused_);
     if (sim.sentry()) connectSentry(node, sim.sentry());
     cmd_ = node.create_subscription<Twist>("/cmd_vel", 1, [this](const Twist & msg) {
       if (acceptMotion()) sim_.command({msg.linear.x, msg.linear.y, msg.angular.z});
     });
     pause_ = node.create_service<Empty>("/sim/pause", [this](Empty::Request::SharedPtr, Empty::Response::SharedPtr) {
       paused_ = true;
+      publishPhase();
       if (auto * arm = sim_.sentry()) arm->setManual(false);
       sim_.command({});
     });
     resume_ = node.create_service<Empty>("/sim/resume", [this](Empty::Request::SharedPtr, Empty::Response::SharedPtr) {
       paused_ = false;
+      publishPhase();
     });
     reset_ = node.create_service<Empty>("/sim/reset", [this](Empty::Request::SharedPtr, Empty::Response::SharedPtr) {
       if (worker_) worker_->reset();
@@ -219,6 +223,7 @@ class Bridge {
     const auto odom = makeOdom(stamp, 0, "base_link");
     odom_->publish(odom);
     if (tick % 100 == 0) {
+      if (match_) match_->publish(stamp);
       for (size_t slot = 0; slot < robot_odom_.size(); ++slot)
         robot_odom_[slot]->publish(makeOdom(stamp, slot, sim_.robotName(slot) + "/base_link"));
       if (scan_ && scan_->get_subscription_count()) publishScan(stamp);
@@ -261,8 +266,12 @@ class Bridge {
     return odom;
   }
 
+  void publishPhase() {
+    if (match_) match_->publish(rclcpp::Time(std::llround(sim_.data()->time*1e9),RCL_ROS_TIME),true);
+  }
+
   bool acceptMotion() const {
-    return !paused_ && !(sim_.sentry() && sim_.sentry()->manual());
+    return !paused_ && sim_.mobile() && !(sim_.sentry() && sim_.sentry()->manual());
   }
 
   void connectSentry(rclcpp::Node & node, Sentry * arm) {
@@ -407,6 +416,7 @@ class Bridge {
   rclcpp::Subscription<Scalar>::SharedPtr lift_;
   rclcpp::Publisher<Scalar>::SharedPtr extension_;
   bool paused_{};
+  std::unique_ptr<MatchBridge> match_;
   Path trajectory_;
   rclcpp::Publisher<Clock>::SharedPtr clock_;
   rclcpp::Publisher<Imu>::SharedPtr imu_;
@@ -442,13 +452,22 @@ void run(const rclcpp::Node::SharedPtr & node) {
   // In headless mode there is no presentation layer to load.
   auto appearance = look == "original" ? Appearance::Original : Appearance::Cad;
   if (look == "realistic" && !headless) appearance = Appearance::Realistic;
-  const auto cfg = moving ? readSentryConfig(*node) : SentryConfig{};
+  auto cfg = moving ? readSentryConfig(*node) : SentryConfig{};
   const bool teams = node->declare_parameter("teams", false) && moving &&
                      (world == "RMUL2027" || world == "RMUC2027");
+  const bool match = node->declare_parameter("competition",false);
+  if (match && (!teams || world != "RMUC2027"))
+    throw std::invalid_argument("Match mode requires RMUC2027 and articulated teams");
+  if (match && node->declare_parameter("demo_navigation",false)) cfg.frame = "world";
   const auto team = teams ? readTeamConfig(*node, world) : TeamConfig{};
   const auto suffix = teams ? "_3v3.xml" : (moving ? "_sentry.xml" : ".xml");
   Simulation sim(share + "/models/" + world + suffix, appearance,
                  moving ? &cfg : nullptr, teams ? &team : nullptr);
+  if (match) {
+    sim.enableMatch(readMatchConfig(*node));
+    RCLCPP_INFO(node->get_logger(),"RMUC training | %d seconds | S7 + I3 + I4 per team",
+                sim.match()->cfg.seconds);
+  }
   if (teams) RCLCPP_INFO(node->get_logger(), "3v3 | navigation: %s | 5 patrols at %.2f m/s",
                          sim.robotName().c_str(), team.speed);
   RCLCPP_INFO(node->get_logger(), "robot: %s", moving ? "articulated MA27" : look.c_str());

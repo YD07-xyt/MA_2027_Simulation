@@ -1,6 +1,7 @@
 #pragma once
 
 #include "sentry.hpp"
+#include "match.hpp"
 
 #include <mujoco/mujoco.h>
 #include <array>
@@ -28,11 +29,15 @@ class Simulation {
   size_t robotCount() const { return vehicles_.size(); }
   const std::string & robotName(size_t slot = 0) const { return team_.slots.at(slot).name; }
   int baseBody(size_t slot = 0) const { return vehicles_.at(slot).base; }
+  void enableMatch(const arena::Config & config);
+  arena::Match * match() const { return match_.get(); }
+  bool mobile(size_t i = 0) const { return !match_ || match_->mobile(i); }
   void reset();
   // Position, velocity and contacts always advance. Set sample_imu=false
   // only when the new timestamp's acceleration will not be read.
   void step(bool sample_imu = true);
   void command(Command target);
+  void overridePatrol(size_t slot, Command target);
   bool hasExtension() const { return slide_ >= 0; }
   void setExtension(double fraction);
   double extension() const;  // actual slide position, metres
@@ -48,8 +53,11 @@ class Simulation {
     ContactDrive drive;
     std::unique_ptr<Sentry> arm;
     size_t waypoint{4};
-    double depart{};
+    double depart{}, override_until{};
+    Command override_cmd{};
   };
+  void updateMatch();
+  std::unique_ptr<arena::Match> match_;
   void patrol(size_t slot);
   void applyContactForces(size_t slot);
   void applyExtension();

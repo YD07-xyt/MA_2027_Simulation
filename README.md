@@ -4,6 +4,12 @@ RoboMaster 2027 哨兵导航仿真。在 **RMUL 2027 3V3**、**RMUC 2027** 和�
 
 ![RMUL 2027 的 STEP 视觉模型，MA27 底盘位于左上方红方出生区](docs/mujoco/rmul2027-cad.png)
 
+## RMUC 2027 哨兵决策训练
+
+构建后运行 `ros2 launch ma_mujoco_sim match.launch.py nav_robot:=red1`。红蓝每方一台自动哨兵、两台步兵，使用同一套 MA27 物理模型。比赛面板显示计时、控制度、装置血量和哨兵状态。示例决策节点消费裁判和雷达消息，独立的导航节点持续控制底盘。保留原有 `simulation.launch.py` 作为无比赛规则的试车入口。
+
+见[比赛规则子集、接入自己的决策与导航、短局验收](docs/mujoco/match.md)。
+
 ## MA27 活动哨兵
 
 本分支默认加载可动装配，并启用 Mid-360。支持四轮全向运动、小陀螺、大小 yaw 独立控制、世界航向保持、俯仰和折叠。雷达与内置 IMU 固定在大 yaw 上。仿真参数与机械估算值见 [sentry.yaml](src/ma_mujoco_sim/config/sentry.yaml)。
